@@ -3,8 +3,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { Store, codeHash } from '../app/db.js'
 import { Storage } from '../app/storage.js'
 import { admin } from '../app/admin.js'
@@ -21,10 +20,9 @@ async function fixture(t) {
   const store = new Store(':memory:', defaults, () => now)
   const config = {
     incoming: join(base, 'incoming'), completed: join(base, 'completed'), status: base, origin,
-    devices: { [ip]: 'desktop' }, publicKey: 'testing',
+    devices: { [ip]: 'desktop' },
     certificates: {
-      server: { validTo: new Date((now + 14 * day) * 1000).toUTCString() },
-      ca: { validTo: new Date((now + 60 * day) * 1000).toUTCString() }
+      server: { validTo: new Date((now + 14 * day) * 1000).toUTCString() }
     }
   }
   mkdirSync(config.incoming)
@@ -56,7 +54,7 @@ test('admin Host, Origin and cross-site checks precede writes; secrets absent fr
   assert.ok(code)
   const res = await request('/api/state')
   assert.equal(res.json().codes[0].id, id)
-  assert.deepEqual(res.json().certificates.map(c => c.level), ['urgent', 'warning'])
+  assert.deepEqual(res.json().certificates.map(c => [c.name, c.level]), [['server', 'urgent']])
   assert.ok(!res.body.includes(code) && !res.body.includes('code_hash'))
   assert.equal(res.headers['cache-control'], 'no-store')
   assert.equal(res.headers['x-frame-options'], 'DENY')
@@ -133,7 +131,7 @@ test('file history keeps issuer, limits and checksum after deletion without reve
   assert.ok(!history.body.includes(issued.code) && !history.body.includes(codeHash(issued.code)))
 })
 
-test('VPN change tracking, first prefix per device, expiring subscriptions and event pagination', async t => {
+test('VPN change tracking, first prefix per device and event pagination', async t => {
   const { config, request, store } = await fixture(t)
   function update(address) {
     writeFileSync(join(config.status, 'peers.json'), JSON.stringify({ [ip]: address }))
@@ -143,11 +141,6 @@ test('VPN change tracking, first prefix per device, expiring subscriptions and e
   const changes = (await request('/api/events?type=vpn_change')).json().rows.reverse()
   assert.deepEqual(changes.map(c => c.detail.first), [true, false, true, false])
   assert.ok(changes.every(c => c.device === 'desktop'))
-  store.sql("INSERT INTO push_subscriptions(endpoint,p256dh,auth,created_at) VALUES('x','y','z',?)").run(store.now())
-  writeFileSync(join(config.status, 'push.json'), JSON.stringify([{ id: 1, at: store.now(), status: 410 }]))
-  refreshHost(store, config)
-  assert.equal((await request('/api/state')).json().subscriptions.length, 0)
-  assert.equal((await request('/api/push/test', 'POST')).statusCode, 409)
   for (let i = 0; i < 52; i++) store.log('anomaly')
   const first = (await request('/api/events?type=anomaly')).json()
   const last = (await request('/api/events?type=anomaly&before=' + first.next)).json()
@@ -157,13 +150,20 @@ test('VPN change tracking, first prefix per device, expiring subscriptions and e
   assert.equal((await request('/api/events?type=anomaly&before=bad')).statusCode, 400)
 })
 
-test('service worker ignores state, downloads and every non-shell request', () => {
-  const handlers = {}
-  const self = { location: { origin }, addEventListener(k, fn) { handlers[k] = fn } }
-  runInNewContext(readFileSync(new URL('../app/public/sw.js', import.meta.url), 'utf8'), { self, URL })
-  for (const [method, url] of [
-    ['GET', origin + '/api/state'], ['GET', origin + '/api/files/id/download'],
-    ['GET', origin + '/other'],
-    ['POST', origin + '/'], ['GET', 'https://example.org/']
-  ]) handlers.fetch({ request: { method, url }, respondWith() { assert.fail('intercepted ' + url) } })
+test('ordinary browser management serves no app manifest, worker or subscription API', async t => {
+  const { request } = await fixture(t)
+  const home = await request('/')
+  assert.equal(home.statusCode, 200)
+  assert.equal(home.headers['cache-control'], 'no-store')
+  assert.doesNotMatch(home.body, /rel="manifest"|id="subscribe"/)
+  const client = await request('/admin.js')
+  assert.doesNotMatch(client.body, /serviceWorker|pushManager|Notification\.requestPermission/)
+  for (const path of ['/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png']) {
+    assert.equal((await request(path)).statusCode, 404)
+  }
+  for (const path of ['/api/push/subscriptions','/api/push/test']) {
+    assert.equal((await request(path, 'POST', {})).statusCode, 404)
+  }
+  const state = (await request('/api/state')).json()
+  assert.ok(!('subscriptions' in state || 'publicKey' in state))
 })

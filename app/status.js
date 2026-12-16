@@ -36,14 +36,6 @@ export function refreshHost(store, config) {
       vpn: address, network, first: !known
     })
   }
-  const results = snapshot(config.status, 'push.json') || []
-  if (!Array.isArray(results)) throw Error('Invalid push results')
-  for (const item of results) {
-    if (![404, 410].includes(item.status)) continue
-    const removed = store.sql('DELETE FROM push_subscriptions WHERE id=? AND created_at<=?').run(item.id, item.at)
-    if (removed.changes) store.log('push_expired', {}, {}, { id: item.id })
-  }
-  return results
 }
 
 export function certificateStatus(certificates, time) {

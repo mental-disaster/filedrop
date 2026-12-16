@@ -7,8 +7,7 @@ const labels = {
   file_hashed: '해시 기록', file_expired: '파일 만료', file_deleted: '파일 삭제',
   admin_visit: '관리 화면 접속', admin_denied: '관리 요청 거부', download: '다운로드',
   code_issued: '코드 발급', code_revoked: '코드 폐기', lockdown: '긴급 차단',
-  push_subscribed: '알림 등록', push_unsubscribed: '알림 해지', push_expired: '알림 만료',
-  push_test: '시험 알림 요청', vpn_change: 'VPN 접속지 변경', anomaly: '이상 이벤트', started: '서비스 시작'
+  vpn_change: 'VPN 접속지 변경', anomaly: '이상 이벤트', started: '서비스 시작'
 }
 let snapshot, filter = 'all', before = null, toastTimer, stateRequest, eventsRequest
 const bytes = size => {
@@ -115,7 +114,7 @@ function renderFiles() {
 }
 
 function renderState() {
-  const { usage, limits, codes, certificates, subscriptions } = snapshot
+  const { usage, limits, codes, certificates } = snapshot
   $('used').textContent = bytes(usage.bytes)
   $('capacity').textContent = '/ ' + bytes(limits.maxBytes)
   $('amount').textContent = '파일 ' + usage.files + ' / ' + limits.maxFiles
@@ -139,7 +138,7 @@ function renderState() {
   $('certs').replaceChildren()
   const warnings = []
   for (const cert of certificates) {
-    const name = cert.name === 'ca' ? '개인 CA' : '서버 인증서'
+    const name = '서버 인증서'
     const row = node('div', null, 'row sub')
     const remaining = cert.days > 0 ? cert.days + '일 남음' : '만료'
     row.append(node('b', name), node('span', date(cert.expires) + ' · ' + remaining, cert.level === 'urgent' ? 'danger' : 'muted'))
@@ -148,22 +147,6 @@ function renderState() {
   }
   $('warn').textContent = warnings.join(' / ')
   $('warn').hidden = !warnings.length
-  $('subscriptions').replaceChildren()
-  for (const sub of subscriptions) {
-    const row = node('div', null, 'row sub')
-    const desc = node('div')
-    const result = sub.result
-    desc.append(node('b', sub.device || '목록에 없는 기기'),
-      node('small', result ? date(result.at) + (result.status >= 200 && result.status < 300
-        ? ' 전송 성공' : ' 전송 실패 (' + result.status + ')') : '등록 ' + date(sub.created_at)))
-    row.append(desc, button('해지', () => unsubscribe(sub)))
-    $('subscriptions').append(row)
-  }
-  const supported = 'PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window
-  $('subscribe').disabled = !supported || !snapshot.publicKey
-  $('support').textContent = !supported ? '이 브라우저는 웹 푸시를 지원하지 않아요.' : !snapshot.publicKey
-    ? '서버 알림 키가 아직 설정되지 않았어요.' : '매일 요약과 이상 징후 알림을 받아요.'
-  $('testPush').disabled = !subscriptions.length
   $('issue').disabled = false
   $('lock').disabled = false
   $('updated').textContent = '최근 확인 ' + new Date().toLocaleTimeString('ko-KR')
@@ -189,7 +172,7 @@ async function refresh() {
     $('offline').hidden = false
     $('offline').textContent = /^\d+$/.test(error.message)
       ? '관리 서버가 요청을 처리하지 못했어요. HTTP ' + error.message : 'VPN에 연결되지 않음. WireGuard 연결을 확인해 주세요.'
-    $('issue').disabled = $('lock').disabled = $('subscribe').disabled = $('testPush').disabled = true
+    $('issue').disabled = $('lock').disabled = true
     $('resultDialog').close()
     $('updated').textContent = '다시 연결하는 중'
     $('used').textContent = '—'
@@ -197,7 +180,7 @@ async function refresh() {
     for (const id of ['amount','remaining','capacity','codeCount','fileCount','denied','certs']) $(id).replaceChildren()
     $('warn').hidden = true
     snapshot = null
-    for (const id of ['codeList', 'list', 'subscriptions', 'history']) $(id).replaceChildren()
+    for (const id of ['codeList', 'list', 'history']) $(id).replaceChildren()
   }
 }
 
@@ -283,36 +266,6 @@ for (const btn of document.querySelectorAll('[data-filter]')) {
     if (snapshot) renderFiles()
   }
 }
-$('subscribe').onclick = async () => {
-  try {
-    const permission = await Notification.requestPermission()
-    if (permission !== 'granted') return notify('브라우저에서 알림을 허용해 주세요.')
-    const reg = await navigator.serviceWorker.ready
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:snapshot.publicKey })
-    const data = sub.toJSON()
-    const { id } = await api('push/subscriptions', 'POST', { endpoint:data.endpoint, ...data.keys })
-    localStorage.setItem('filedrop-push-id', String(id))
-    notify('알림을 등록했어요.')
-    await refresh()
-  } catch { notify('알림을 등록하지 못했어요. 브라우저 권한과 연결을 확인하세요.') }
-}
-async function unsubscribe(sub) {
-  if (!await confirmAction('알림 해지', (sub.device || '이 기기') + '의 알림을 중단해요.', '해지')) return
-  try {
-    await api('push/subscriptions/' + sub.id, 'DELETE')
-    if (localStorage.getItem('filedrop-push-id') === String(sub.id)) {
-      const reg = await navigator.serviceWorker.ready
-      const active = await reg.pushManager.getSubscription()
-      await active?.unsubscribe()
-      localStorage.removeItem('filedrop-push-id')
-    }
-    await refresh()
-  } catch { notify('해지 결과를 확인해 주세요.') }
-}
-$('testPush').onclick = async () => {
-  try { await api('push/test', 'POST'); notify('시험 알림을 요청했어요. 전송까지 약 1분 걸려요.') }
-  catch { notify('시험 알림을 요청하지 못했어요.') }
-}
 for (const [key, label] of Object.entries(labels)) $('kind').add(new Option(label, key))
 $('kind').onchange = () => events()
 $('more').onclick = () => events(true)
@@ -325,7 +278,6 @@ function navigate() {
   })
   if (view === 'events') events()
 }
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => notify('오프라인 화면을 준비하지 못했어요.'))
 window.addEventListener('hashchange', navigate)
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh() })
 navigate()

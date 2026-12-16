@@ -3,7 +3,6 @@ import { readFileSync } from 'node:fs'
 import { clean } from './db.js'
 import { normalizeIP, day } from './config.js'
 import { certificateStatus } from './status.js'
-import { validSubscription } from './push.js'
 import { download } from './download.js'
 
 const positive = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
@@ -52,9 +51,7 @@ export function admin(store, storage, config, options = {}) {
   server.setNotFoundHandler((request, reply) => reply.code(404).send({ error: 'missing' }))
   for (const [name, type] of Object.entries({
     'index.html': 'text/html; charset=utf-8', 'style.css': 'text/css; charset=utf-8',
-    'admin.js': 'text/javascript; charset=utf-8', 'sw.js': 'text/javascript; charset=utf-8',
-    'manifest.webmanifest': 'application/manifest+json', 'icon.svg': 'image/svg+xml',
-    'icon-192.png': 'image/png', 'icon-512.png': 'image/png'
+    'admin.js': 'text/javascript; charset=utf-8', 'icon.svg': 'image/svg+xml'
   })) {
     const content = readFileSync(new URL('./public/' + name, import.meta.url))
     server.get(name === 'index.html' ? '/' : '/' + name, (request, reply) => reply.type(type).send(content))
@@ -67,11 +64,9 @@ export function admin(store, storage, config, options = {}) {
     }
     const errors = store.sql(`SELECT count(*) n FROM events WHERE type='upload_denied' AND at>=?
       AND json_extract(detail,'$.reason')='invalid_code'`).get(store.now() - day)
-    const subscriptions = store.sql('SELECT id, device, created_at FROM push_subscriptions ORDER BY id').all()
-    for (const sub of subscriptions) sub.result = config.results?.find(r => r.id === sub.id)
     return {
       files, codes: store.activeCodes(), limits: store.limits, usage: store.usage(),
-      errors: errors.n, now: store.now(), subscriptions, publicKey: config.publicKey,
+      errors: errors.n, now: store.now(),
       certificates: certificateStatus(config.certificates, store.now())
     }
   })
@@ -124,30 +119,5 @@ export function admin(store, storage, config, options = {}) {
     return reply.code(204).send()
   })
   server.post('/api/lockdown', async request => storage.lockdown(request.actor))
-  server.post('/api/push/subscriptions', {
-    schema: { body: object({ endpoint: short(2048), p256dh: short(100), auth: short(40) },
-      ['endpoint', 'p256dh', 'auth']) }
-  }, async (request, reply) => {
-    if (!config.publicKey || !validSubscription(request.body)) return reply.code(400).send({ error: 'invalid_endpoint' })
-    const { endpoint, p256dh, auth } = request.body
-    const { id } = store.sql(`INSERT INTO push_subscriptions(endpoint,p256dh,auth,device,created_at)
-      VALUES(?,?,?,?,?) ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,
-      auth=excluded.auth,device=excluded.device,created_at=excluded.created_at RETURNING id`)
-      .get(endpoint, p256dh, auth, request.actor.device, store.now())
-    store.log('push_subscribed', request.actor, {}, { id })
-    return { id }
-  })
-  server.delete('/api/push/subscriptions/:id', idParams, async (request, reply) => {
-    const id = Number(request.params.id)
-    if (store.sql('DELETE FROM push_subscriptions WHERE id=?').run(id).changes) {
-      store.log('push_unsubscribed', request.actor, {}, { id })
-    }
-    return reply.code(204).send()
-  })
-  server.post('/api/push/test', async (request, reply) => {
-    if (!store.sql('SELECT 1 FROM push_subscriptions LIMIT 1').get()) return reply.code(409).send({ error: 'no_device' })
-    store.log('push_test', request.actor)
-    return reply.code(202).send({ queued: true })
-  })
   return server
 }

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#152e2b"><title>파일 관리 · Filedrop</title>
-<link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
 <link rel="stylesheet" href="/style.css"><script defer src="/admin.js"></script>
 </head>
 <body>
 <header><div class="wrap header">
   <a class="brand" href="/"><img src="/icon.svg" width="42" height="42" alt="">Filedrop</a>
   <nav aria-label="관리 메뉴">
-    <a href="#files" aria-current="page">파일함</a><a href="#events">이력</a><a href="#settings">알림과 보안</a>
+    <a href="#files" aria-current="page">파일함</a><a href="#events">이력</a><a href="#settings">보안</a>
   </nav>
   <span id="network" role="status">연결 중</span>
 </div></header>
@@ -41,11 +41,7 @@
     <button class="secondary" id="more" hidden>이전 기록 더 보기</button>
   </section>
   <section id="settings" class="view" hidden>
-    <div class="heading"><div><p class="eyebrow">PREFERENCES</p><h1>알림과 보안</h1></div></div>
-    <article><h2>기기 알림</h2><p id="support">매일 요약과 이상 징후 알림을 받아요.</p>
-      <div class="buttons"><button class="primary" id="subscribe">이 기기에서 알림 받기</button><button class="secondary" id="testPush">시험 알림</button></div>
-      <div id="subscriptions"></div>
-    </article>
+    <div class="heading"><div><p class="eyebrow">SECURITY</p><h1>보안</h1></div></div>
     <article><h2>인증서</h2><div id="certs"></div></article>
     <article><h2>업로드 보호</h2><p id="denied"></p>
       <p>긴급 차단하면 활성 코드가 모두 폐기되고 진행 중인 업로드도 취소돼요. 완료된 파일은 유지돼요.</p>
