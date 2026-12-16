@@ -84,7 +84,17 @@ export function admin(store, storage, config, options = {}) {
       : store.sql('SELECT * FROM events WHERE id<? ORDER BY id DESC LIMIT 51').all(before)
     const more = rows.length > 50
     if (more) rows.pop()
-    for (const item of rows) item.detail = item.detail && JSON.parse(item.detail)
+    for (const item of rows) {
+      item.detail = item.detail && JSON.parse(item.detail)
+      if (item.code_id) {
+        item.code_info = store.sql(`SELECT c.label,c.created_at,c.expires_at,c.max_files,c.max_bytes,e.device
+          FROM codes c LEFT JOIN events e ON e.code_id=c.id AND e.type='code_issued' WHERE c.id=?`).get(item.code_id)
+      }
+      if (item.file_id && !item.sha256) {
+        item.sha256 = store.sql("SELECT sha256 FROM events WHERE type='file_hashed' AND file_id=?")
+          .get(item.file_id)?.sha256 ?? null
+      }
+    }
     return { rows, next: more ? rows.at(-1).id : null }
   })
   server.post('/api/codes', {

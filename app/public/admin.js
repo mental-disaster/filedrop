@@ -218,7 +218,13 @@ async function events(append = false) {
       summary.append(node('small', [date(row.at), actor, row.name, row.detail?.first ? '처음 보는 접속지' : ''].filter(Boolean).join(' · ')))
       const lines = { '기기':row.device, IP:row.ip, '국가':row.country, '브라우저':row.agent, '요청 ID':row.ray,
         '파일 ID':row.file_id, '이름':row.name, '용량':row.size != null ? bytes(row.size) : null, '형식':row.mime,
-        'SHA-256':row.sha256, '코드 번호':row.code_id, ...row.detail }
+        'SHA-256':row.sha256, '코드 번호':row.code_id }
+      const code = row.code_info
+      if (code) Object.assign(lines, {
+        '코드 메모':code.label, '발급 기기':code.device, '발급 시각':date(code.created_at),
+        '만료 시각':date(code.expires_at), '코드 한도':code.max_files + '개 · ' + bytes(code.max_bytes)
+      })
+      if (row.type !== 'code_issued' || !code) Object.assign(lines, row.detail)
       const details = Object.entries(lines).filter(([, v]) => v != null && v !== '').map(([k,v]) => k + '  ' + v).join('\n')
       item.append(summary, node('div', details || '추가 정보 없음', 'details'))
       $('history').append(item)

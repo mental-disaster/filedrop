@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { Store } from '../app/db.js'
+import { Store, codeHash } from '../app/db.js'
 import { Storage } from '../app/storage.js'
 import { admin } from '../app/admin.js'
 import { range, disposition } from '../app/download.js'
@@ -108,6 +109,28 @@ test('safe attachment, partial retrieval, HEAD, deletion and download log', asyn
   assert.equal(downloads[1].detail.bytes, 3)
   assert.ok(downloads[1].detail.complete)
   assert.equal(downloads[1].name, '한글.txt')
+})
+
+test('file history keeps issuer, limits and checksum after deletion without revealing the code', async t => {
+  const { request, config, store, storage } = await fixture(t)
+  const issued = (await request('/api/codes', 'POST', { label:'전송', files:2, bytes:100, ttl:60 })).json()
+  const id = '4'.repeat(32)
+  const data = Buffer.from('abc')
+  store.sql(`INSERT INTO files(id,code_id,name,size,status,created_at)
+    VALUES (?,?,?,?,'uploading',?)`).run(id, issued.id, 'test.txt', data.length, store.now())
+  writeFileSync(join(config.incoming, id), data)
+  assert.ok(storage.finish(store.file(id), { ip:'192.0.2.1' }))
+  await storage.hashPending()
+  assert.equal((await request('/api/files/' + id, 'DELETE')).statusCode, 204)
+  assert.equal((await request('/api/codes/' + issued.id, 'DELETE')).statusCode, 204)
+  const history = await request('/api/events?type=upload_finished')
+  const [event] = history.json().rows
+  assert.deepEqual(event.code_info, {
+    label:'전송', device:'desktop', created_at:store.now(), expires_at:issued.expires, max_files:2, max_bytes:100
+  })
+  assert.equal(event.ip, '192.0.2.1')
+  assert.equal(event.sha256, createHash('sha256').update(data).digest('hex'))
+  assert.ok(!history.body.includes(issued.code) && !history.body.includes(codeHash(issued.code)))
 })
 
 test('VPN change tracking, first prefix per device, expiring subscriptions and event pagination', async t => {

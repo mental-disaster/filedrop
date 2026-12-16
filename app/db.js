@@ -47,6 +47,8 @@ export class Store {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS events_type ON events(type,id);
       CREATE INDEX IF NOT EXISTS events_time ON events(at);
+      CREATE INDEX IF NOT EXISTS events_issued ON events(code_id) WHERE type='code_issued';
+      CREATE INDEX IF NOT EXISTS events_hashed ON events(file_id) WHERE type='file_hashed';
       CREATE TABLE IF NOT EXISTS push_subscriptions (
         id INTEGER PRIMARY KEY AUTOINCREMENT, endpoint TEXT NOT NULL UNIQUE,
         p256dh TEXT NOT NULL, auth TEXT NOT NULL, device TEXT, created_at INTEGER NOT NULL
