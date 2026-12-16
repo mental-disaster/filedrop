@@ -117,6 +117,7 @@ services:
     image: ${APP_IMAGE}
     profiles: ["notify"]
     user: "12005:12005"
+    dns: [127.0.0.1]
     mem_limit: 96m
     logging:
       driver: none

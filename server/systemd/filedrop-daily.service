@@ -1,0 +1,15 @@
+[Unit]
+Description=Deliver a daily Filedrop summary
+After=docker.service network-online.target
+RequiresMountsFor=/srv/filedrop/data
+OnFailure=filedrop-daily-failed.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/filedrop/server/monitor.py daily
+UMask=0077
+TimeoutStartSec=240s
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/filedrop/status /var/lib/filedrop /run
+NoNewPrivileges=yes

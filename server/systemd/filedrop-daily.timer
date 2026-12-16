@@ -1,0 +1,8 @@
+[Unit]
+Description=Send the daily Filedrop summary
+[Timer]
+OnCalendar=*-*-* 09:00:00 Asia/Seoul
+Persistent=true
+AccuracySec=1min
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,7 @@
+[Unit]
+Description=Collect VPN state and queue alerts every minute
+[Timer]
+OnCalendar=*-*-* *:*:00
+AccuracySec=2s
+[Install]
+WantedBy=timers.target

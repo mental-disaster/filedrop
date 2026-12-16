@@ -1,0 +1,12 @@
+[Unit]
+Description=Queue an alert for a failed daily summary
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/filedrop/server/monitor.py failure
+UMask=0077
+TimeoutStartSec=180s
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/filedrop
+NoNewPrivileges=yes

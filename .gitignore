@@ -14,4 +14,6 @@ local/
 *.log
 coverage/
 test-results/
+__pycache__/
+*.pyc
 .DS_Store
