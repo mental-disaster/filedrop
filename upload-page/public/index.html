@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>파일 보내기 · Filedrop</title><meta name="theme-color" content="#f3f7f5">
+<link rel="icon" href="/icon.svg"><link rel="stylesheet" href="/upload.css">
+<script defer src="/tus.min.js"></script><script defer src="/upload.js"></script>
+</head>
+<body>
+<main>
+  <header><img src="/icon.svg" alt="" width="42" height="42">Filedrop</header>
+  <section>
+    <h1>파일 보내기</h1>
+    <p>받는 사람이 알려 준 코드로 파일을 전송하세요.</p>
+    <label for="code">업로드 코드</label>
+    <input type="text" id="code" placeholder="XXXX-XXXX" autocapitalize="characters" autocomplete="off" maxlength="24" spellcheck="false" aria-describedby="notice">
+    <div id="drop">
+      <svg width="122" height="88" viewBox="0 0 122 88" aria-hidden="true">
+        <path fill="#30866c" d="M13 23q0-8 8-8h22q5 0 9 4l7 7h42q8 0 8 8v34q0 9-9 9H22q-9 0-9-9Z"/>
+        <rect x="30" y="7" width="52" height="51" rx="5" fill="#b4e3ce" transform="rotate(-10,56,32)"/>
+        <rect x="44" y="6" width="51" height="50" rx="6" fill="#fff" stroke="#9ac9b7" transform="rotate(9,69,31)"/>
+        <path fill="#a1eac7" stroke="#3b9174" d="M8 40q-1-6 6-6h94q7 0 6 6l-6 30q-1 8-9 8H23q-8 0-9-8Z"/>
+        <path stroke-linecap="round" stroke-linejoin="round" d="M61 68V46m-10 10 10-10 10 10" stroke="#144b3d" stroke-width="4" fill="none"/>
+      </svg>
+      <strong>여기에 파일을 놓으세요</strong>
+      <button type="button" id="choose">파일 선택</button>
+      <input id="picker" type="file" multiple hidden>
+    </div>
+    <div id="queue" hidden>
+      <div class="line"><h2 id="summary">선택한 파일</h2><button class="quiet" id="clear">목록 비우기</button></div>
+      <ul id="items"></ul>
+    </div>
+    <p id="notice" role="status"></p>
+    <button id="start" disabled>전송 시작</button>
+  </section>
+  <footer>전송이 끝날 때까지 이 창을 열어 두세요.</footer>
+</main>
+</body>
+</html>
