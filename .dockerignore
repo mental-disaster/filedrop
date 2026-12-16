@@ -1,0 +1,11 @@
+*
+!package.json
+!package-lock.json
+!app/
+!app/**
+!upload-page/
+!upload-page/**
+**/*.pem
+**/*.key
+**/.env*
+**/*.sqlite*

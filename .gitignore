@@ -1,0 +1,17 @@
+node_modules/
+.env
+.env.*
+!.env.example
+local/
+*.db
+*.sqlite*
+*.pem
+*.key
+*.csr
+*.crt
+*.pfx
+*.p12
+*.log
+coverage/
+test-results/
+.DS_Store
