@@ -1,0 +1,26 @@
+[Unit]
+Description=Filedrop public upload tunnel
+After=network-online.target filedrop-firewall.service docker.service
+Wants=network-online.target
+Requires=filedrop-firewall.service
+[Service]
+Type=simple
+User=filedrop-edge
+Group=filedrop-edge
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate --edge-ip-version 4 run --token-file /etc/filedrop-edge/token
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+UMask=0077
+[Install]
+WantedBy=multi-user.target

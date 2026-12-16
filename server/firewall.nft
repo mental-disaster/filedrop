@@ -1,0 +1,38 @@
+add table inet filedrop
+delete table inet filedrop
+
+table inet filedrop {
+    chain input {
+        type filter hook input priority -10; policy drop;
+        iifname "lo" accept
+        ct state invalid drop
+        ct state established,related accept
+        meta l4proto ipv6-icmp accept
+        ip protocol icmp accept
+        iifname $wan udp sport 67 udp dport 68 accept
+        iifname $wan udp sport 547 udp dport 546 accept
+        iifname $wan meta nfproto ipv4 tcp dport 22 accept
+        iifname $wan meta nfproto ipv4 udp dport 51820 accept
+        iifname "wg0" tcp dport 22 reject with tcp reset
+        iifname "wg0" ip6 daddr $vpn tcp dport 8081 accept
+    }
+
+    chain forwarding {
+        type filter hook forward priority -10; policy drop;
+        ct state invalid drop
+        ct state established,related accept
+        iifname "wg0" oifname "fd-admin" ct status dnat ip6 daddr fd00:fc:81::2 tcp dport 8081 accept
+        iifname "fd-hooks" oifname "fd-hooks" ip saddr 172.29.82.3 ip daddr 172.29.82.2 tcp dport 8082 accept
+        iifname "fd-notify" ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } drop
+        iifname "fd-notify" oifname $wan ip saddr 172.29.85.0/24 tcp dport 443 accept
+    }
+
+    chain edge_output {
+        type filter hook output priority -150; policy accept;
+        meta skuid != $edge return
+        ip daddr 127.0.0.1 tcp dport { 8080, 8083 } accept
+        ip daddr { 127.0.0.53, 127.0.0.54 } meta l4proto { tcp, udp } th dport 53 accept
+        oifname $wan ip daddr { 198.41.192.0/24, 198.41.200.0/24 } meta l4proto { tcp, udp } th dport 7844 accept
+        reject
+    }
+}
