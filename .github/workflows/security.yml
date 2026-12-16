@@ -1,0 +1,42 @@
+name: Weekly security check
+on:
+  schedule:
+    - cron: '17 23 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  node-security:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node server/check-node.mjs
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [app, tusd]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan pinned image for fixable high and critical vulnerabilities
+        env:
+          TARGET: ${{ matrix.image }}
+        run: |
+          if [ "$TARGET" = app ]; then
+            image=filedrop-check:local
+            docker build -t "$image" .
+          else
+            image=$(docker compose --env-file .env.example config --images | grep '^tusproject/tusd:')
+            docker pull "$image"
+          fi
+          docker save -o "$RUNNER_TEMP/image.tar" "$image"
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1

@@ -1,0 +1,67 @@
+name: Verify and publish
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: node
+        run: sed -nE 's/^FROM node:([0-9.]+)-.*/version=\1/p' Dockerfile >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-fund
+      - run: npm test
+      - run: python3 -m unittest discover -s test -p 'test_*.py'
+      - run: npm run integration
+      - run: docker compose --env-file .env.example --profile notify config --quiet
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    concurrency: dockerhub-main
+    env:
+      USERNAME: ${{ vars.DOCKERHUB_USERNAME }}
+      REPOSITORY: ${{ vars.DOCKERHUB_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build image for the verified revision
+        run: |
+          [[ "$USERNAME" =~ ^[a-z0-9_-]+$ && "$REPOSITORY" =~ ^[a-z0-9._-]+$ ]]
+          image="$USERNAME/$REPOSITORY"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image:$GITHUB_SHA" .
+      - name: Sign in to Docker Hub
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          test -n "$TOKEN"
+          printf '%s' "$TOKEN" | docker login --username "$USERNAME" --password-stdin
+      - name: Push immutable revision and record digest
+        run: |
+          docker push "$IMAGE:$GITHUB_SHA"
+          digest=$(docker buildx imagetools inspect "$IMAGE:$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "APP_IMAGE=$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "GIT_REV=$GITHUB_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:main"
+          docker push "$IMAGE:main"
+      - if: always()
+        run: docker logout
