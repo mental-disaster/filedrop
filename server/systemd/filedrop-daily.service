@@ -1,5 +1,5 @@
 [Unit]
-Description=Deliver a daily Filedrop summary
+Description=Log a daily Filedrop summary
 After=docker.service network-online.target
 RequiresMountsFor=/srv/filedrop/data
 OnFailure=filedrop-daily-failed.service
@@ -11,5 +11,5 @@ TimeoutStartSec=240s
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/srv/filedrop/status /var/lib/filedrop /run
+ReadWritePaths=/var/lib/filedrop
 NoNewPrivileges=yes

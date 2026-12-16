@@ -163,6 +163,19 @@ test('idle, maximum lifetime, hard link rejection, lockdown and event cap', asyn
   assert.equal(store.sql('SELECT count(*) n FROM events').get().n, 0)
 })
 
+test('management requires an explicit HTTPS origin without credentials or paths', () => {
+  const env = { ADMIN_BIND: '::1', HOOK_BIND: '127.0.0.1' }
+  for (const ADMIN_ORIGIN of [undefined, '', 'http://admin.example.org:8081',
+    'https://user@admin.example.org:8081', 'https://admin.example.org:8081/login']) {
+    assert.throws(() => settings({ ...env, ADMIN_ORIGIN }))
+  }
+  const origin = 'https://admin.example.org:8081'
+  const config = settings({ ...env, ADMIN_ORIGIN: origin })
+  assert.equal(config.origin, origin)
+  assert.equal(config.cert, '/tls/fullchain.pem')
+  assert.equal(config.key, '/tls/privkey.pem')
+})
+
 test('disjoint listener addresses and data volume limit', t => {
   const { base } = fixture(t)
   const env = { ADMIN_ORIGIN: 'https://[::1]:8081', ADMIN_BIND: '::1', HOOK_BIND: '127.0.0.1', DATA_DIR: base }

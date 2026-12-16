@@ -46,8 +46,7 @@ export function settings(env = process.env) {
     data, incoming: join(data, 'incoming'), completed: join(data, 'completed'),
     database: join(state, 'state.sqlite'), status: resolve(env.STATUS_DIR || '/status'),
     limits, devices, adminHost, hookHost, origin: origin.origin,
-    cert: env.TLS_CERT || '/tls/server.crt', key: env.TLS_KEY || '/tls/server.key',
-    ca: env.CA_CERT || '/tls/ca.crt', publicKey: env.VAPID_PUBLIC_KEY || ''
+    cert: env.TLS_CERT || '/tls/fullchain.pem', key: env.TLS_KEY || '/tls/privkey.pem'
   }
 }
 

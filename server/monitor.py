@@ -6,7 +6,6 @@ import json
 import os
 import re
 import shutil
-import socket
 import sqlite3
 import ssl
 import subprocess
@@ -14,10 +13,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
 from urllib.request import urlopen
 
-ROOT = Path('/opt/filedrop')
 DATA = Path('/srv/filedrop')
 STATUS = DATA / 'status'
 PRIVATE = Path('/var/lib/filedrop')
@@ -26,10 +23,9 @@ COMPOSE = '/usr/local/sbin/filedrop-compose'
 DATABASE = DATA / 'state' / 'state.sqlite'
 AGENT = PRIVATE / 'agent.json'
 ADMIN_EVENTS = ('admin_visit', 'admin_denied', 'download', 'code_issued', 'code_revoked',
-                'file_deleted', 'upload_cancelled', 'lockdown', 'push_subscribed',
-                'push_unsubscribed', 'push_test')
+                'file_deleted', 'upload_cancelled', 'lockdown')
 ALERTS = {'anomaly': '이상 이벤트', 'first': '새 VPN 접속지', 'unknown': '미등록 관리 기기',
-          'daily_failed': '일일 알림 실패', 'push_test': '시험 알림'}
+          'daily_failed': '일일 요약 실패'}
 
 
 def command(*args, timeout=15):
@@ -83,56 +79,9 @@ def read_db():
     return db
 
 
-def targets(subs):
-    mapping = {}
-    for item in subs:
-        try:
-            url = urlsplit(item['endpoint'])
-            host = url.hostname or ''
-            if (url.scheme != 'https' or url.username or url.password or url.port or
-                    not re.fullmatch(r'(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|'
-                                     r'(?:[a-z0-9-]+\.)+notify\.windows\.com|[a-z0-9-]+\.push\.apple\.com)', host)):
-                continue
-            if host in mapping:
-                continue
-            for entry in socket.getaddrinfo(host, 443, socket.AF_INET, socket.SOCK_STREAM):
-                addr = ipaddress.ip_address(entry[4][0])
-                if addr.is_global and not addr.is_multicast:
-                    mapping[host] = str(addr)
-                    break
-        except (ValueError, OSError):
-            continue
-    return mapping
-
-
-def send(subs, message):
-    hosts = targets(subs)
-    if not hosts:
-        raise RuntimeError('No push service available')
-    extra = {'services': {'push': {'extra_hosts': hosts}}}
-    job = {'message': message, 'subscriptions': subs}
-    with tempfile.NamedTemporaryFile('w', dir='/run', suffix='.json') as config:
-        json.dump(extra, config)
-        config.flush()
-        result = subprocess.run([
-            'docker', 'compose', '--env-file', str(CONFIG / 'project.env'), '-p', 'filedrop',
-            '-f', str(ROOT / 'compose.yml'), '-f', config.name, '--profile', 'notify', 'run',
-            '--rm', '-T', '--no-deps', '--pull', 'never', 'push'
-        ], input=json.dumps(job), text=True, cwd=ROOT, timeout=90, capture_output=True, check=True)
-    received = json.loads(result.stdout)
-    allowed = {sub['id'] for sub in subs}
-    results = [{key: int(row[key]) for key in ('id', 'at', 'status')}
-               for row in received if row.get('id') in allowed]
-    save(STATUS / 'push.json', results)
-    if not any(200 <= row['status'] < 300 for row in results):
-        raise RuntimeError('All push deliveries failed')
-
-
-def add_signal(state, key, row=None):
+def add_signal(state, key):
     item = state.setdefault('pending', {}).setdefault(key, {'count': 0})
     item['count'] += 1
-    if row is not None:
-        item.update(device=(row['device'] or '')[:64], ip=(row['ip'] or '')[:48])
 
 
 def collect(db, state, now):
@@ -142,12 +91,12 @@ def collect(db, state, now):
         cursor = 0
     for row in db.execute('SELECT type,ip,device,detail FROM events WHERE id>? AND id<=? ORDER BY id', (cursor, maximum)):
         kind = row['type']
-        if kind in ('anomaly', 'push_test'):
-            add_signal(state, kind, row)
+        if kind == 'anomaly':
+            add_signal(state, kind)
         elif kind in ADMIN_EVENTS and not row['device'] and row['ip']:
-            add_signal(state, 'unknown', row)
+            add_signal(state, 'unknown')
         elif kind == 'vpn_change' and json.loads(row['detail'] or '{}').get('first'):
-            add_signal(state, 'first', row)
+            add_signal(state, 'first')
     state['cursor'] = maximum
     state['tick'] = now
 
@@ -155,14 +104,9 @@ def collect(db, state, now):
 def ready_alerts(state, now):
     last = state.get('sent', {})
     keys = [key for key in state.get('pending', {})
-            if key == 'push_test' or now - last.get(key, 0) >= 3600]
-    lines = []
-    for key in keys:
-        entry = state['pending'][key]
-        lines.append(' '.join(str(text) for text in [
-            ALERTS[key], str(entry['count']) + '건', entry.get('device'), entry.get('ip')
-        ] if text))
-    return keys, {'title': 'Filedrop · 알림', 'body': '\n'.join(lines), 'tag': 'filedrop-alert'}
+            if now - last.get(key, 0) >= 3600]
+    lines = [f"{ALERTS[key]} {state['pending'][key]['count']}건" for key in keys]
+    return keys, '\n'.join(lines)
 
 
 def summarize(db, now):
@@ -244,7 +188,7 @@ def patch_status(now):
     return f'자동 패치 성공 {installed}회 · 오류 {failures} · {pending}'
 
 
-def daily(db, state, now, subs):
+def daily(db, state, now):
     env = dict(line.split('=', 1) for line in (CONFIG / 'project.env').read_text().splitlines()
                if '=' in line and not line.startswith('#'))
     text = [summarize(db, now)]
@@ -269,17 +213,13 @@ def daily(db, state, now, subs):
                           '--format', '{{index .Actor.Attributes "com.docker.compose.service"}}')
         return f"컨테이너 {len(names & running)}/3 · 기동 {sum(s in names for s in started.splitlines())}회"
     include('컨테이너', containers)
-    for label, name in [('서버', 'server.crt'), ('CA', 'ca.crt')]:
-        def certificate():
-            value = command('openssl', 'x509', '-in', CONFIG / 'tls' / name, '-noout', '-enddate')
-            days = int((ssl.cert_time_to_seconds(value.split('=', 1)[1]) - now + 86399) // 86400)
-            level = '긴급' if days <= 14 else '경고' if days <= 60 else ''
-            return f'{label} 인증서 {days}일 {level}'.strip()
-        include(label, certificate)
-    results = load(STATUS / 'push.json', [])
-    failed = sum(not 200 <= r['status'] < 300 for r in results)
-    text.append(f'구독 {len(subs)} · 지난 전송 실패 {failed}')
-    return {'title': 'Filedrop · 지난 24시간', 'body': '\n'.join(text), 'tag': 'filedrop-daily'}
+    def certificate():
+        value = command('openssl', 'x509', '-in', CONFIG / 'tls/fullchain.pem', '-noout', '-enddate')
+        days = int((ssl.cert_time_to_seconds(value.split('=', 1)[1]) - now + 86399) // 86400)
+        level = '긴급' if days <= 14 else '경고' if days <= 60 else ''
+        return f'서버 인증서 {days}일 {level}'.strip()
+    include('서버 인증서', certificate)
+    return '\n'.join(text)
 
 
 def run(mode):
@@ -294,21 +234,18 @@ def run(mode):
         return
     db = read_db()
     try:
-        subs = [dict(row) for row in db.execute('SELECT id,endpoint,p256dh,auth FROM push_subscriptions')]
         if mode == 'tick':
             collect(db, state, now)
             keys, message = ready_alerts(state, now)
         elif mode == 'daily':
             keys = []
-            message = daily(db, state, now, subs)
+            message = daily(db, state, now)
         else:
             raise ValueError('Unknown mode')
     finally:
         db.close()
-    save(AGENT, state)
-    if not subs or (mode == 'tick' and not keys):
-        return
-    send(subs, message)
+    if message:
+        print(message)
     for key in keys:
         del state['pending'][key]
         state.setdefault('sent', {})[key] = now

@@ -13,11 +13,11 @@ const config = settings()
 checkStorage(config)
 const https = { cert: readFileSync(config.cert), key: readFileSync(config.key), minVersion: 'TLSv1.2' }
 const server = new X509Certificate(https.cert)
-const ca = new X509Certificate(readFileSync(config.ca))
 const host = new URL(config.origin).hostname.replace(/^\[|\]$/g, '')
-if (!server.checkPrivateKey(createPrivateKey(https.key)) || !server.verify(ca.publicKey) || !ca.ca ||
+if (!server.checkPrivateKey(createPrivateKey(https.key)) || server.ca ||
+    Date.parse(server.validFrom) > Date.now() || Date.parse(server.validTo) <= Date.now() ||
     !(isIP(host) ? server.checkIP(host) : server.checkHost(host))) throw Error('Invalid TLS certificate')
-config.certificates = { server, ca }
+config.certificates = { server }
 const store = new Store(config.database, config.limits)
 const storage = new Storage(store, config)
 const dashboard = admin(store, storage, config, { https })
@@ -27,7 +27,7 @@ function maintenance() {
   storage.reconcile()
   if (!storage.hashing) hashing = storage.hashPending()
   try {
-    config.results = refreshHost(store, config)
+    refreshHost(store, config)
   } catch {
     store.log('anomaly', {}, {}, { reason: 'host_status' })
   }

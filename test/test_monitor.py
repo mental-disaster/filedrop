@@ -1,8 +1,6 @@
 import ipaddress
-import socket
 import sqlite3
 import unittest
-from unittest.mock import patch
 from server import monitor as m
 from server.configure import config_values
 
@@ -36,9 +34,10 @@ class Monitor(unittest.TestCase):
         m.collect(self.db, self.state, 10000)
         m.collect(self.db, self.state, 10001)
         self.assertEqual(self.state['pending']['unknown']['count'], 1)
-        keys, content = m.ready_alerts(self.state, 10000)
+        keys, message = m.ready_alerts(self.state, 10000)
         self.assertEqual(set(keys), {'first','unknown','anomaly'})
-        self.assertNotIn('private.pdf', content['body'])
+        self.assertNotIn('private.pdf', message)
+        self.assertNotIn('192.0.2.5', message)
         self.state['sent'] = {'first':10000}
         self.assertNotIn('first', m.ready_alerts(self.state, 13599)[0])
         self.assertIn('first', m.ready_alerts(self.state, 13600)[0])
@@ -59,21 +58,13 @@ class Monitor(unittest.TestCase):
         self.assertIn('기록 2', result)
         self.assertIn('OOM 1', result)
 
-    def test_resolve(self):
-        addresses = [(socket.AF_INET, 1, 6, '', (v, 443)) for v in ['127.0.0.1', '169.254.169.254', '8.8.8.8']]
-        with patch('server.monitor.socket.getaddrinfo', return_value=addresses) as lookup:
-            hosts = m.targets([dict(endpoint='https://' + value) for value in
-                               ['fcm.googleapis.com/ok', 'user@fcm.googleapis.com/blocked',
-                                'fcm.googleapis.com.fake/blocked', '127.0.0.1/blocked']])
-            self.assertEqual(lookup.call_count, 1)
-            self.assertEqual(hosts, {'fcm.googleapis.com':'8.8.8.8'})
-
     def test_config(self):
-        args = ({'fd00:1234::2':'Desktop'}, ipaddress.ip_address('fd00:1234::1'), b'\x04' + b'A'*64)
+        args = ({'fd00:1234::2':'Desktop'}, ipaddress.ip_address('fd00:1234::1'))
         image = 'example/receiver@sha256:' + '1'*64
-        lines = config_values(image, 'https://upload.example.org', *args)
+        lines = config_values(image, *args)
         self.assertTrue(lines[2].startswith('DEVICES='))
+        self.assertEqual(lines[3:], ['ADMIN_ORIGIN='])
         with self.assertRaises(ValueError):
-            config_values('example/receiver:latest', 'https://upload.example.org', *args)
+            config_values('example/receiver:latest', *args)
         with self.assertRaises(ValueError):
-            config_values(image, 'https://upload.example.org/extra', *args)
+            config_values(image, {}, ipaddress.ip_address('192.0.2.10'))

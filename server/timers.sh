@@ -2,7 +2,7 @@
 set -euo pipefail
 [[ $EUID == 0 ]] || exit 1
 cd /opt/filedrop
-[[ -s /srv/filedrop/state/state.sqlite && -s /etc/filedrop/signing/vapid.pem ]]
+[[ -s /srv/filedrop/state/state.sqlite ]]
 systemctl is-active --quiet filedrop-firewall
 install -m 0644 server/systemd/filedrop-{tick,daily}.{service,timer} server/systemd/filedrop-daily-failed.service /etc/systemd/system/
 systemctl daemon-reload

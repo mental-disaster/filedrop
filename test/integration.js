@@ -27,13 +27,13 @@ test('real tusd, restart, resume, checksum, range, isolation and lockdown', { ti
     compose('run', '--rm', 'init')
     compose('up', '-d', '--wait', '--wait-timeout', '60', 'app', 'tusd', 'page')
   }
-  const ca = readFileSync(join(dir, 'ca.crt'))
+  const pinned = readFileSync(join(dir, 'tls', 'fullchain.pem'))
   function call(path, method = 'GET', data, extra = {}) {
     return new Promise((resolve, reject) => {
       const body = data && JSON.stringify(data)
       const headers = { origin, ...extra }
       if (body) Object.assign(headers, { 'content-type':'application/json', 'content-length':Buffer.byteLength(body) })
-      const req = request(origin + path, { method, ca, headers, timeout:10000, agent:false }, res => {
+      const req = request(origin + path, { method, ca:pinned, headers, timeout:10000, agent:false }, res => {
         const chunks = []
         res.on('error', reject).on('data', c => chunks.push(c)).on('end', () => {
           const data = Buffer.concat(chunks)

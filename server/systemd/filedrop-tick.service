@@ -1,6 +1,6 @@
 [Unit]
-Description=Collect WireGuard peer addresses and deliver Filedrop alerts
-After=docker.service wg-quick@wg0.service
+Description=Collect WireGuard peer addresses and log Filedrop events
+After=wg-quick@wg0.service
 RequiresMountsFor=/srv/filedrop/data
 [Service]
 Type=oneshot
@@ -10,5 +10,5 @@ TimeoutStartSec=180s
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/srv/filedrop/status /var/lib/filedrop /run
+ReadWritePaths=/srv/filedrop/status /var/lib/filedrop
 NoNewPrivileges=yes

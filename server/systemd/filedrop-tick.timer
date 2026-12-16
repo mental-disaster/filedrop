@@ -1,5 +1,5 @@
 [Unit]
-Description=Collect VPN state and queue alerts every minute
+Description=Collect VPN state and record events every minute
 [Timer]
 OnCalendar=*-*-* *:*:00
 AccuracySec=2s

@@ -23,9 +23,8 @@ services:
       NODE_OPTIONS: --max-old-space-size=128
       ADMIN_BIND: "fd00:fc:81::2"
       HOOK_BIND: "172.29.82.2"
-      ADMIN_ORIGIN: "https://[${VPN_ADDR:?Set VPN_ADDR}]:8081"
+      ADMIN_ORIGIN: "${ADMIN_ORIGIN:?Set ADMIN_ORIGIN}"
       DEVICES: "${DEVICES:?Set DEVICES}"
-      VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY:-}"
       MAX_FILE: "${MAX_FILE:-10737418240}"
       MAX_BYTES: "${MAX_BYTES:-21474836480}"
       MAX_FILES: "${MAX_FILES:-500}"
@@ -43,7 +42,7 @@ services:
       - /srv/filedrop/status:/status:ro
       - /etc/filedrop/tls:/tls:ro
     ports:
-      - "[${VPN_ADDR}]:8081:8081"
+      - "[${VPN_ADDR:?Set VPN_ADDR}]:8081:8081"
     networks:
       admin:
         ipv6_address: "fd00:fc:81::2"
@@ -112,22 +111,7 @@ services:
     networks:
       page:
         ipv4_address: 172.29.83.2
-  push:
-    <<: *limits
-    image: ${APP_IMAGE}
-    profiles: ["notify"]
-    user: "12005:12005"
-    dns: [127.0.0.1]
-    mem_limit: 96m
-    logging:
-      driver: none
-    environment:
-      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}"
-      NODE_OPTIONS: --max-old-space-size=48
-    command: ["node", "app/push.js"]
-    volumes:
-      - /etc/filedrop/signing:/signing:ro
-    networks: [notify]
+
 networks:
   admin:
     enable_ipv6: true
@@ -152,8 +136,3 @@ networks:
       com.docker.network.bridge.name: fd-page
     ipam:
       config: [{ subnet: 172.29.83.0/24 }]
-  notify:
-    driver_opts:
-      com.docker.network.bridge.name: fd-notify
-    ipam:
-      config: [{ subnet: 172.29.85.0/24 }]
