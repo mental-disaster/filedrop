@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#152e2b"><title>파일 관리 · Filedrop</title>
+<link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/style.css"><script defer src="/admin.js"></script>
+</head>
+<body>
+<header><div class="wrap header">
+  <a class="brand" href="/"><img src="/icon.svg" width="42" height="42" alt="">Filedrop</a>
+  <nav aria-label="관리 메뉴">
+    <a href="#files" aria-current="page">파일함</a><a href="#events">이력</a><a href="#settings">알림과 보안</a>
+  </nav>
+  <span id="network" role="status">연결 중</span>
+</div></header>
+<main class="wrap">
+  <div id="offline" role="status" hidden>VPN에 연결되지 않음. WireGuard 연결을 확인해 주세요.</div>
+  <div id="warn" role="status" hidden></div>
+  <section id="files" class="view">
+    <div class="heading"><div><p class="eyebrow">WORKSPACE</p><h1>파일함</h1></div>
+      <button id="issue" class="primary" disabled>＋ 코드 발급</button></div>
+    <div class="summary">
+      <article class="quota"><h2>저장 공간</h2><strong id="used">—</strong> <span id="capacity"></span>
+        <progress id="meter" aria-label="저장 공간 사용량" value="0" max="100"></progress>
+        <div class="row"><span id="amount">파일 —</span><span id="remaining"></span></div>
+      </article>
+      <article class="codes"><div class="row"><h2>활성 코드 <span id="codeCount"></span></h2><small>원문은 발급 시 한 번만 표시</small></div><div id="codeList"></div></article>
+    </div>
+    <article class="table">
+      <div class="row toolbar"><h2>받은 파일 <span id="fileCount"></span></h2>
+        <div class="filters" role="group" aria-label="파일 상태"><button data-filter="all" aria-pressed="true">전체</button><button data-filter="uploading" aria-pressed="false">전송 중</button><button data-filter="ready" aria-pressed="false">완료</button></div>
+      </div>
+      <div id="list" class="list"></div>
+    </article>
+  </section>
+  <section id="events" class="view" hidden>
+    <div class="heading"><div><p class="eyebrow">ACTIVITY</p><h1>이력</h1></div>
+      <select id="kind" aria-label="이력 종류"><option value="">모든 활동</option></select></div>
+    <article id="history" class="table"></article>
+    <button class="secondary" id="more" hidden>이전 기록 더 보기</button>
+  </section>
+  <section id="settings" class="view" hidden>
+    <div class="heading"><div><p class="eyebrow">PREFERENCES</p><h1>알림과 보안</h1></div></div>
+    <article><h2>기기 알림</h2><p id="support">매일 요약과 이상 징후 알림을 받아요.</p>
+      <div class="buttons"><button class="primary" id="subscribe">이 기기에서 알림 받기</button><button class="secondary" id="testPush">시험 알림</button></div>
+      <div id="subscriptions"></div>
+    </article>
+    <article><h2>인증서</h2><div id="certs"></div></article>
+    <article><h2>업로드 보호</h2><p id="denied"></p>
+      <p>긴급 차단하면 활성 코드가 모두 폐기되고 진행 중인 업로드도 취소돼요. 완료된 파일은 유지돼요.</p>
+      <button class="destructive" id="lock">긴급 차단</button></article>
+  </section>
+  <footer><span>Filedrop</span><span id="updated">상태 확인 중</span></footer>
+</main>
+<dialog id="issueDialog">
+  <form id="issueForm">
+    <div class="row"><h2>업로드 코드 발급</h2><button type="button" class="close" aria-label="닫기">×</button></div>
+    <label>메모 <small>선택</small><input name="label" maxlength="80" placeholder="예) 출장 사진" autocomplete="off"></label>
+    <div class="fields">
+      <label>파일 수<input name="files" type="number" min="1" required></label>
+      <label>총 용량 (GiB)<input name="size" type="number" min="0.01" step="0.01" required></label>
+      <label>유효 시간 (분)<input name="ttl" type="number" min="1" max="1440" required></label>
+    </div>
+    <p id="issueNote"></p>
+    <button class="primary full" type="submit">발급하기</button>
+  </form>
+</dialog>
+<dialog id="resultDialog">
+  <h2>발급한 코드</h2><output id="secret"></output>
+  <p id="expiry"></p><p>창을 닫으면 다시 볼 수 없어요.</p>
+  <div class="buttons"><button class="primary" id="copyCode">코드 복사</button><button class="secondary close">닫기</button></div>
+</dialog>
+<dialog id="confirmDialog">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2><p id="confirmText"></p>
+    <div class="buttons"><button class="secondary" value="no" autofocus>취소</button><button class="destructive" id="confirmAction" value="yes">확인</button></div>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
