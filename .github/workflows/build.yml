@@ -43,7 +43,10 @@ jobs:
           persist-credentials: false
       - name: Build image for the verified revision
         run: |
-          [[ "$USERNAME" =~ ^[a-z0-9_-]+$ && "$REPOSITORY" =~ ^[a-z0-9._-]+$ ]]
+          if ! [[ "$USERNAME" =~ ^[a-z0-9_-]+$ && "$REPOSITORY" =~ ^[a-z0-9._-]+$ ]]; then
+            echo "::error::Check DOCKERHUB_USERNAME and DOCKERHUB_REPOSITORY under Actions repository variables."
+            exit 1
+          fi
           image="$USERNAME/$REPOSITORY"
           echo "IMAGE=$image" >> "$GITHUB_ENV"
           echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
@@ -52,7 +55,10 @@ jobs:
         env:
           TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          test -n "$TOKEN"
+          if [[ -z "$TOKEN" ]]; then
+            echo "::error::DOCKERHUB_TOKEN is empty. Set it under Settings > Secrets and variables > Actions > Repository secrets, then re-run this job."
+            exit 1
+          fi
           printf '%s' "$TOKEN" | docker login --username "$USERNAME" --password-stdin
       - name: Push immutable revision and record digest
         run: |

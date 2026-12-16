@@ -39,7 +39,15 @@ docker compose --env-file .env.example --profile notify config --quiet
 
 ## 이미지 게시
 
-GitHub Actions 저장소 변수 `DOCKERHUB_USERNAME`과 `DOCKERHUB_REPOSITORY`에는 Docker ID와 저장소 이름을 각각 입력한다. 저장소 비밀값 `DOCKERHUB_TOKEN`에는 Docker Hub 읽기·쓰기 토큰을 등록한다. 서버 키와 터널 토큰은 CI에 등록하지 않는다.
+GitHub 저장소의 **Settings → Secrets and variables → Actions**에서 다음 세 값을 등록한다. 서버 키와 터널 토큰은 CI에 등록하지 않는다.
+
+| 위치 | 이름 | 값 |
+| --- | --- | --- |
+| Variables → Repository variables | `DOCKERHUB_USERNAME` | Docker ID |
+| Variables → Repository variables | `DOCKERHUB_REPOSITORY` | 계정명과 태그를 뺀 저장소 이름 |
+| Secrets → Repository secrets | `DOCKERHUB_TOKEN` | Docker Hub의 읽기·쓰기 개인 액세스 토큰 |
+
+`DOCKERHUB_TOKEN is empty`가 나오면 Repository secrets에서 이름과 등록 위치를 확인한다. 이 워크플로는 Environment secrets를 사용하지 않는다. 수정 후 Actions 실행 화면에서 **Re-run jobs → Re-run failed jobs**를 선택한다.
 
 `main` 검증을 통과하면 Docker Hub에 커밋 해시와 `main` 태그를 게시한다. `main` 태그는 적용 대기 여부를 확인할 때만 쓴다. Actions 실행 요약에 표시된 `GIT_REV`와 `APP_IMAGE` 값을 사용한다. 서버 적용은 수동이다. GitHub의 Dependabot alerts와 security updates를 켜야 한다. 주간 보안 검사는 Node 보안 릴리스와 수정 버전이 있는 높음·치명적 이미지 취약점을 확인한다.
 
