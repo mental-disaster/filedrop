@@ -1,0 +1,158 @@
+name: filedrop
+x-limits: &limits
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 64
+  logging:
+    driver: local
+    options:
+      max-size: 5m
+      max-file: "3"
+
+services:
+  app:
+    <<: *limits
+    image: ${APP_IMAGE:?Set APP_IMAGE}
+    user: "12001:12001"
+    group_add: ["12004"]
+    dns: [127.0.0.1]
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=128
+      ADMIN_BIND: "fd00:fc:81::2"
+      HOOK_BIND: "172.29.82.2"
+      ADMIN_ORIGIN: "https://[${VPN_ADDR:?Set VPN_ADDR}]:8081"
+      DEVICES: "${DEVICES:?Set DEVICES}"
+      VAPID_PUBLIC_KEY: "${VAPID_PUBLIC_KEY:-}"
+      MAX_FILE: "${MAX_FILE:-10737418240}"
+      MAX_BYTES: "${MAX_BYTES:-21474836480}"
+      MAX_FILES: "${MAX_FILES:-500}"
+      CODE_TTL: "${CODE_TTL:-1800}"
+      CODE_FILES: "${CODE_FILES:-1}"
+      CODE_BYTES: "${CODE_BYTES:-2147483648}"
+      LIFETIME: "${LIFETIME:-172800}"
+      IDLE: "${IDLE:-3600}"
+      UPLOAD_TTL: "${UPLOAD_TTL:-21600}"
+      HISTORY: "${HISTORY:-7776000}"
+      EVENT_CAP: "${EVENT_CAP:-100000}"
+    volumes:
+      - /srv/filedrop/data:/data
+      - /srv/filedrop/state:/state
+      - /srv/filedrop/status:/status:ro
+      - /etc/filedrop/tls:/tls:ro
+    ports:
+      - "[${VPN_ADDR}]:8081:8081"
+    networks:
+      admin:
+        ipv6_address: "fd00:fc:81::2"
+        gw_priority: 1
+      hooks:
+        ipv4_address: 172.29.82.2
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(8082,process.env.HOOK_BIND).on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 60s
+      timeout: 6s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
+  tusd:
+    <<: *limits
+    image: tusproject/tusd:v2.10.4@sha256:ec682f1113ec5a2855fd537a8c8316a6cef6060c945272396e5199a231693027
+    user: "12002:12004"
+    logging:
+      driver: none
+    dns: [127.0.0.1]
+    restart: unless-stopped
+    mem_limit: 160m
+    environment:
+      UMASK: "0007"
+      GOMEMLIMIT: "112MiB"
+    command:
+      - -upload-dir=/incoming
+      - -file-perms=0660
+      - -hooks-http=http://172.29.82.2:8082/hooks
+      - -hooks-enabled-events=pre-create,post-finish
+      - -hooks-http-retry=0
+      - -max-size=${MAX_FILE:-10737418240}
+      - -disable-download
+      - -disable-termination
+      - -disable-concatenation
+      - -disable-cors
+      - -behind-proxy
+      - -expose-metrics=false
+      - -show-greeting=false
+      - -verbose=false
+    volumes:
+      - /srv/filedrop/data/incoming:/incoming
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      tus:
+        ipv4_address: 172.29.80.2
+        gw_priority: 1
+      hooks:
+        ipv4_address: 172.29.82.3
+    depends_on:
+      app:
+        condition: service_healthy
+  page:
+    <<: *limits
+    image: ${APP_IMAGE}
+    user: "12003:12003"
+    dns: [127.0.0.1]
+    restart: unless-stopped
+    mem_limit: 80m
+    environment:
+      NODE_OPTIONS: --max-old-space-size=32
+    command: ["node", "upload-page/server.js"]
+    ports:
+      - "127.0.0.1:8083:8083"
+    networks:
+      page:
+        ipv4_address: 172.29.83.2
+  push:
+    <<: *limits
+    image: ${APP_IMAGE}
+    profiles: ["notify"]
+    user: "12005:12005"
+    mem_limit: 96m
+    logging:
+      driver: none
+    environment:
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}"
+      NODE_OPTIONS: --max-old-space-size=48
+    command: ["node", "app/push.js"]
+    volumes:
+      - /etc/filedrop/signing:/signing:ro
+    networks: [notify]
+networks:
+  admin:
+    enable_ipv6: true
+    enable_ipv4: false
+    driver_opts:
+      com.docker.network.bridge.name: fd-admin
+    ipam:
+      config: [{ subnet: "fd00:fc:81::/64" }]
+  hooks:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: fd-hooks
+    ipam:
+      config: [{ subnet: 172.29.82.0/24 }]
+  tus:
+    driver_opts:
+      com.docker.network.bridge.name: fd-tus
+    ipam:
+      config: [{ subnet: 172.29.80.0/24 }]
+  page:
+    driver_opts:
+      com.docker.network.bridge.name: fd-page
+    ipam:
+      config: [{ subnet: 172.29.83.0/24 }]
+  notify:
+    driver_opts:
+      com.docker.network.bridge.name: fd-notify
+    ipam:
+      config: [{ subnet: 172.29.85.0/24 }]

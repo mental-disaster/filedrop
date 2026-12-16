@@ -1,0 +1,59 @@
+services:
+  app:
+    restart: "no"
+    environment:
+      ADMIN_BIND: 172.29.81.2
+      ADMIN_ORIGIN: https://127.0.0.1:18081
+      DEVICES: '{"127.0.0.1":"test"}'
+      MAX_FILE: 536870912
+      MAX_BYTES: 1073741824
+      CODE_BYTES: 536870912
+    ports: !override
+      - "127.0.0.1:18081:8081"
+    networks:
+      admin:
+        ipv4_address: 172.29.81.2
+    volumes: !override
+      - data:/data
+      - state:/state
+      - ${TEST_TLS:?Set TEST_TLS}:/tls:ro
+  tusd:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:18080:8080"
+    volumes: !override
+      - type: volume
+        source: data
+        target: /incoming
+        volume:
+          subpath: incoming
+  page:
+    restart: "no"
+    ports: !override
+      - "127.0.0.1:18083:8083"
+  init:
+    image: ${APP_IMAGE}
+    user: 0:0
+    network_mode: none
+    entrypoint: /bin/sh
+    command:
+      - -ec
+      - |
+        mkdir -p /data/incoming /data/completed
+        chown 12001:12001 /data/completed /state
+        chown 12001:12004 /data/incoming
+        chmod 0700 /data/completed /state
+        chmod 2770 /data/incoming
+    volumes:
+      - data:/data
+      - state:/state
+networks:
+  admin:
+    enable_ipv4: true
+    ipam:
+      config: !override
+        - subnet: "fd00:fc:81::/64"
+        - subnet: 172.29.81.0/24
+volumes:
+  data:
+  state:
