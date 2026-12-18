@@ -1,0 +1,13 @@
+* { box-sizing:border-box }
+body { margin:0; background:#f4f6f5; color:#152e2b; font:16px/1.55 -apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif }
+main { width:min(420px,92%); margin:clamp(48px,16vh,160px) auto; text-align:center; word-break:keep-all }
+strong { font-size:23px; letter-spacing:-1px }
+section { margin:24px 0 16px; padding:36px 24px; background:white; border:1px solid #dce6e2; border-radius:22px }
+svg { width:58px; fill:#b7f1d6 }
+path+path { stroke:#146350; fill:none; stroke-width:3.5; stroke-linecap:round; stroke-linejoin:round }
+h1 { margin:14px 0 6px; letter-spacing:-1px; font-size:25px }
+p,small { color:#586e66; margin:0 }
+p { font-size:15px }
+button { margin-top:26px; width:100%; background:#146350; color:white; border:0; border-radius:11px; font:inherit; padding:13px; cursor:pointer; font-weight:700 }
+button:hover { background:#0e4c3c }
+button:focus-visible { outline:3px solid #68c6a5; outline-offset:3px }

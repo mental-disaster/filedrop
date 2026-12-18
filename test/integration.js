@@ -17,7 +17,8 @@ const digest = data => createHash('sha256').update(data).digest('hex')
 test('real tusd, restart, resume, checksum, range, isolation and lockdown', { timeout: 240000 }, async t => {
   const local = process.env.TEST_RUNNING === '1'
   const dir = local ? process.env.TEST_TLS : mkdtempSync(join(tmpdir(), 'filedrop-stack-'))
-  const compose = composeFor(dir, 'filedrop-check-' + process.pid)
+  const project = 'filedrop-check-' + process.pid
+  const compose = composeFor(dir, project)
   if (!local) {
     t.after(() => {
       try { compose('down', '-v', '--remove-orphans') } finally { rmSync(dir, { recursive:true, force:true }) }
@@ -25,7 +26,7 @@ test('real tusd, restart, resume, checksum, range, isolation and lockdown', { ti
     certificates(dir)
     if (!process.env.TEST_IMAGE) execFileSync('docker', ['build', '--quiet', '-t', 'filedrop-test:local', '.'], { stdio:'inherit' })
     compose('run', '--rm', 'init')
-    compose('up', '-d', '--wait', '--wait-timeout', '60', 'app', 'tusd', 'page')
+    compose('up', '-d', '--wait', '--wait-timeout', '60', 'app', 'tusd', 'page', 'download')
   }
   const pinned = readFileSync(join(dir, 'tls', 'fullchain.pem'))
   function call(path, method = 'GET', data, extra = {}) {
@@ -119,6 +120,43 @@ test('real tusd, restart, resume, checksum, range, isolation and lockdown', { ti
   assert.equal(digest(last.body), digest(content.subarray(32768)))
   const events = (await call('/api/events?type=upload_started')).json()
   assert.equal(events.rows.find(e => e.file_id === id).ip, '192.0.2.44')
+  const gateway = 'http://127.0.0.1:18084'
+  const outside = (url, options = {}) => fetch(gateway + url, {
+    redirect: 'manual', signal: AbortSignal.timeout(10000), ...options
+  })
+  async function createLink() {
+    const issued = await call(path + '/links', 'POST', {})
+    assert.equal(issued.status, 201)
+    const { url, id } = issued.json()
+    const link = new URL(url)
+    assert.equal(link.origin, 'https://127.0.0.1:18085')
+    const response = await outside('/d/open', {
+      method: 'POST', headers: { origin: link.origin, 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'token=' + link.hash.slice(1)
+    })
+    assert.equal(response.status, 303)
+    const location = response.headers.get('location')
+    const cookie = response.headers.get('set-cookie').split(';')[0]
+    const read = (headers = {}, method = 'GET') => outside(location, {
+      method, headers: { cookie, 'x-real-ip': '203.0.113.44', ...headers }
+    })
+    return { id, read, location }
+  }
+  for (const url of ['/api/state', path + '/download', '/api/events', '/hooks', '/stream']) {
+    assert.equal((await outside(url)).status, 404)
+  }
+  assert.equal((await outside(path + '/links', { method: 'POST' })).status, 404)
+  const link = await createLink()
+  assert.equal((await outside(link.location)).status, 404)
+  assert.equal((await link.read({}, 'HEAD')).status, 200)
+  const firstPart = await link.read({ range: 'bytes=0-32767' })
+  assert.equal(firstPart.status, 206)
+  assert.equal(digest(Buffer.from(await firstPart.arrayBuffer())), digest(content.subarray(0, 32768)))
+  for (let n = 0; n < 50; n++) {
+    if ((await call('/api/events?type=download_part')).json().rows.length) break
+    await wait(50)
+  }
+  assert.equal((await state()).links[0].uses, 0)
   if (!local) {
     compose('restart', 'app')
     compose('up', '-d', '--wait', '--wait-timeout', '60', 'app')
@@ -129,12 +167,36 @@ test('real tusd, restart, resume, checksum, range, isolation and lockdown', { ti
     }
     assert.equal(file.sha256, digest(content))
   }
+  const rest = await link.read({ range: 'bytes=32768-' })
+  assert.equal(rest.status, 206)
+  assert.equal(digest(Buffer.from(await rest.arrayBuffer())), digest(content.subarray(32768)))
+  for (let n = 0; n < 50 && (await state()).links.length; n++) await wait(50)
+  assert.equal((await link.read()).status, 404)
+  const publicLogs = (await call('/api/events?type=public_download')).json().rows
+  assert.equal(publicLogs[0].ip, '203.0.113.44')
+  assert.equal(publicLogs[0].detail.link, link.id)
+  const revoked = await createLink()
+  assert.equal((await call('/api/links/' + revoked.id, 'DELETE')).status, 204)
+  assert.equal((await revoked.read()).status, 404)
+  const blocked = await createLink()
   const next = (await call('/api/codes','POST',{})).json()
   const active = (await start(next.code, 16)).headers.get('location')
   const lock = await call('/api/lockdown', 'POST')
   assert.ok(lock.json().cancelled >= 1)
+  assert.ok(lock.json().links >= 1)
+  assert.equal((await blocked.read()).status, 404)
   assert.equal((await tus('HEAD', active)).status, 404)
   assert.equal((await start(next.code, 16)).status, 403)
+  const deleted = await createLink()
   assert.equal((await call(path, 'DELETE')).status, 204)
+  assert.equal((await deleted.read()).status, 404)
   assert.equal((await call(path + '/download')).status, 404)
+  if (!local) {
+    const basic = composeFor(dir, project, false)
+    basic('--profile', 'download', 'stop', 'download')
+    basic('up', '-d', '--wait', '--wait-timeout', '60', 'app', 'tusd', 'page')
+    assert.equal((await state()).sharing, false)
+    assert.equal((await call(path + '/links', 'POST', {})).status, 403)
+    await assert.rejects(outside('/d/'))
+  }
 })

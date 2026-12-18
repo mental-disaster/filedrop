@@ -21,6 +21,7 @@ def config_values(image, devices, vpn):
         'VPN_ADDR=' + str(vpn),
         "DEVICES='" + json.dumps(devices, separators=(',', ':')) + "'",
         'ADMIN_ORIGIN=',
+        'DOWNLOAD_ORIGIN=',
     ]
 
 

@@ -7,6 +7,8 @@ import { settings, checkStorage } from './config.js'
 import { admin } from './admin.js'
 import { hooks } from './hooks.js'
 import { refreshHost } from './status.js'
+import { transfers } from './transfers.js'
+import { once } from 'node:events'
 
 process.umask(0o077)
 const config = settings()
@@ -22,6 +24,7 @@ const store = new Store(config.database, config.limits)
 const storage = new Storage(store, config)
 const dashboard = admin(store, storage, config, { https })
 const receiver = hooks(store, storage)
+const shares = config.downloadOrigin ? transfers(storage) : null
 let hashing
 function maintenance() {
   storage.reconcile()
@@ -36,6 +39,10 @@ function maintenance() {
 store.log('started')
 maintenance()
 await dashboard.listen({ host: config.adminHost, port: 8081 })
+if (shares) {
+  shares.listen(8085, config.shareHost)
+  await once(shares, 'listening')
+}
 await receiver.listen({ host: config.hookHost, port: 8082 })
 const timer = setInterval(maintenance, 60000)
 console.info('Filedrop ready')
@@ -44,6 +51,13 @@ async function stop() {
   if (storage.stopping) return
   storage.stopping = true
   clearInterval(timer)
+  if (shares) {
+    const closed = once(shares, 'close')
+    shares.close()
+    storage.links.cancelStreams()
+    shares.closeAllConnections()
+    await closed
+  }
   await Promise.all([dashboard.close(), receiver.close(), hashing])
   store.close()
 }

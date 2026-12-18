@@ -110,7 +110,7 @@ class Monitor(unittest.TestCase):
         image = 'example/receiver@sha256:' + '1'*64
         lines = config_values(image, *args)
         self.assertTrue(lines[2].startswith('DEVICES='))
-        self.assertEqual(lines[3:], ['ADMIN_ORIGIN='])
+        self.assertEqual(lines[3:], ['ADMIN_ORIGIN=', 'DOWNLOAD_ORIGIN='])
         with self.assertRaises(ValueError):
             config_values('example/receiver:latest', *args)
         with self.assertRaises(ValueError):

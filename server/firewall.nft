@@ -23,6 +23,7 @@ table inet filedrop {
         ct state established,related accept
         iifname "wg0" oifname "fd-admin" ct status dnat ip6 daddr fd00:fc:81::2 tcp dport 8081 accept
         iifname "fd-hooks" oifname "fd-hooks" ip saddr 172.29.82.3 ip daddr 172.29.82.2 tcp dport 8082 accept
+        iifname "fd-shares" oifname "fd-shares" ip saddr 172.29.84.3 ip daddr 172.29.84.2 tcp dport 8085 accept
     }
 
     chain edge_output {

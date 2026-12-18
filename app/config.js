@@ -8,7 +8,7 @@ export const defaults = {
   maxFile: 10 * GiB, maxBytes: 20 * GiB, maxFiles: 500,
   lifetime: 48 * 3600, idle: 3600, uploadTTL: 6 * 3600,
   history: 90 * day, eventCap: 100000, codeTTL: 1800,
-  codeFiles: 1, codeBytes: 2 * GiB
+  codeFiles: 1, codeBytes: 2 * GiB, linkTTL: 1800, linkUses: 1, maxLinkUses: 10
 }
 
 export function normalizeIP(ip) {
@@ -27,7 +27,10 @@ export function settings(env = process.env) {
     limits[key] = value
   }
   if (limits.maxBytes < limits.maxFile || limits.maxFiles < limits.codeFiles ||
-      limits.maxBytes < limits.codeBytes || limits.codeTTL > 86400) throw Error('Inconsistent limits')
+      limits.maxBytes < limits.codeBytes || limits.codeTTL > day || limits.linkTTL > day ||
+      limits.linkUses > limits.maxLinkUses || !Number.isSafeInteger(limits.maxFile * (limits.maxLinkUses + 1))) {
+    throw Error('Inconsistent limits')
+  }
   const data = resolve(env.DATA_DIR || '/data')
   const state = resolve(env.STATE_DIR || '/state')
   const devices = {}
@@ -40,12 +43,21 @@ export function settings(env = process.env) {
   if (origin.protocol !== 'https:' || origin.origin !== env.ADMIN_ORIGIN) throw Error('Invalid ADMIN_ORIGIN')
   const adminHost = normalizeIP(env.ADMIN_BIND)
   const hookHost = normalizeIP(env.HOOK_BIND)
-  if (!adminHost || !hookHost || [adminHost, hookHost].some(host => ['0.0.0.0', '::'].includes(host)) ||
-      adminHost === hookHost) throw Error('Use two distinct listener addresses')
+  const downloadOrigin = env.DOWNLOAD_ORIGIN || null
+  const shareHost = downloadOrigin ? normalizeIP(env.SHARE_BIND) : null
+  if (downloadOrigin) {
+    const url = new URL(downloadOrigin)
+    if (url.protocol !== 'https:' || url.origin !== downloadOrigin || url.origin === origin.origin) {
+      throw Error('Invalid DOWNLOAD_ORIGIN')
+    }
+  }
+  const hosts = downloadOrigin ? [adminHost, hookHost, shareHost] : [adminHost, hookHost]
+  if (hosts.some(host => !host || host === '0.0.0.0' || host === '::') ||
+      new Set(hosts).size !== hosts.length) throw Error('Use distinct listener addresses')
   return {
     data, incoming: join(data, 'incoming'), completed: join(data, 'completed'),
     database: join(state, 'state.sqlite'), status: resolve(env.STATUS_DIR || '/status'),
-    limits, devices, adminHost, hookHost, origin: origin.origin,
+    limits, devices, adminHost, hookHost, shareHost, downloadOrigin, origin: origin.origin,
     cert: env.TLS_CERT || '/tls/fullchain.pem', key: env.TLS_KEY || '/tls/privkey.pem'
   }
 }

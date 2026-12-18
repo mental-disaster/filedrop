@@ -65,7 +65,8 @@ export function admin(store, storage, config, options = {}) {
     const errors = store.sql(`SELECT count(*) n FROM events WHERE type='upload_denied' AND at>=?
       AND json_extract(detail,'$.reason')='invalid_code'`).get(store.now() - day)
     return {
-      files, codes: store.activeCodes(), limits: store.limits, usage: store.usage(),
+      files, codes: store.activeCodes(), links: storage.links.list(), sharing: !!config.downloadOrigin,
+      limits: store.limits, usage: store.usage(),
       errors: errors.n, now: store.now(), host: hostStatus(config.status, store.now()),
       certificates: certificateStatus(config.certificates, store.now())
     }
@@ -106,6 +107,24 @@ export function admin(store, storage, config, options = {}) {
     const id = Number(request.params.id)
     const result = store.sql('UPDATE codes SET revoked_at=? WHERE id=? AND revoked_at IS NULL').run(store.now(), id)
     if (result.changes) store.log('code_revoked', request.actor, { code_id: id })
+    return reply.code(204).send()
+  })
+  server.post('/api/files/:id/links', {
+    schema: { ...fileParams.schema, body: object({ ttl: positive, uses: positive }) }
+  }, async (request, reply) => {
+    if (!config.downloadOrigin) return reply.code(403).send({ error: 'sharing_disabled' })
+    try {
+      const result = storage.links.issue(store.file(request.params.id), request.body, request.actor)
+      if (!result) return reply.code(404).send({ error: 'missing' })
+      const { token, ...limits } = result
+      return reply.code(201).send({ ...limits, url: config.downloadOrigin + '/d/#' + token })
+    } catch (error) {
+      if (error instanceof RangeError) return reply.code(400).send({ error: 'invalid_limits' })
+      throw error
+    }
+  })
+  server.delete('/api/links/:id', idParams, async (request, reply) => {
+    storage.links.revoke(Number(request.params.id), request.actor)
     return reply.code(204).send()
   })
   server.route({

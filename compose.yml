@@ -23,6 +23,11 @@ services:
       NODE_OPTIONS: --max-old-space-size=128
       ADMIN_BIND: "fd00:fc:81::2"
       HOOK_BIND: "172.29.82.2"
+      SHARE_BIND: "172.29.84.2"
+      DOWNLOAD_ORIGIN: "${DOWNLOAD_ORIGIN:-}"
+      LINK_TTL: "${LINK_TTL:-1800}"
+      LINK_USES: "${LINK_USES:-1}"
+      MAX_LINK_USES: "${MAX_LINK_USES:-10}"
       ADMIN_ORIGIN: "${ADMIN_ORIGIN:?Set ADMIN_ORIGIN}"
       DEVICES: "${DEVICES:?Set DEVICES}"
       MAX_FILE: "${MAX_FILE:-10737418240}"
@@ -49,6 +54,8 @@ services:
         gw_priority: 1
       hooks:
         ipv4_address: 172.29.82.2
+      shares:
+        ipv4_address: 172.29.84.2
     healthcheck:
       test: ["CMD", "node", "-e", "require('net').connect(8082,process.env.HOOK_BIND).on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
       interval: 60s
@@ -111,6 +118,38 @@ services:
     networks:
       page:
         ipv4_address: 172.29.83.2
+  download:
+    <<: *limits
+    profiles: [download]
+    image: ${APP_IMAGE}
+    user: "12005:12005"
+    dns: [127.0.0.1]
+    restart: unless-stopped
+    mem_limit: 96m
+    logging:
+      driver: none
+    environment:
+      NODE_OPTIONS: --max-old-space-size=48
+      DOWNLOAD_ORIGIN: "${DOWNLOAD_ORIGIN:-}"
+    command: ["node", "download/server.js"]
+    ports:
+      - "127.0.0.1:8084:8084"
+    networks:
+      download:
+        ipv4_address: 172.29.86.2
+        gw_priority: 1
+      shares:
+        ipv4_address: 172.29.84.3
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://172.29.86.2:8084/d/',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
+      interval: 60s
+      timeout: 6s
+      start_period: 10s
+      start_interval: 2s
+      retries: 3
 
 networks:
   admin:
@@ -126,6 +165,17 @@ networks:
       com.docker.network.bridge.name: fd-hooks
     ipam:
       config: [{ subnet: 172.29.82.0/24 }]
+  shares:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: fd-shares
+    ipam:
+      config: [{ subnet: 172.29.84.0/24 }]
+  download:
+    driver_opts:
+      com.docker.network.bridge.name: fd-download
+    ipam:
+      config: [{ subnet: 172.29.86.0/24 }]
   tus:
     driver_opts:
       com.docker.network.bridge.name: fd-tus

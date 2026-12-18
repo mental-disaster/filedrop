@@ -6,5 +6,6 @@ RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit && npm cache clean -
     rm -r /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY app/ ./app/
 COPY upload-page/ ./upload-page/
+COPY download/ ./download/
 USER 12001:12001
 CMD ["node", "app/server.js"]

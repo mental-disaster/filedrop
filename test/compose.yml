@@ -4,6 +4,7 @@ services:
     environment:
       ADMIN_BIND: 172.29.81.2
       ADMIN_ORIGIN: https://127.0.0.1:18081
+      DOWNLOAD_ORIGIN: "${TEST_DOWNLOAD_ORIGIN-https://127.0.0.1:18085}"
       DEVICES: '{"127.0.0.1":"test"}'
       MAX_FILE: 536870912
       MAX_BYTES: 1073741824
@@ -31,6 +32,12 @@ services:
     restart: "no"
     ports: !override
       - "127.0.0.1:18083:8083"
+  download:
+    restart: "no"
+    environment:
+      DOWNLOAD_ORIGIN: https://127.0.0.1:18085
+    ports: !override
+      - "127.0.0.1:18084:8084"
   init:
     image: ${APP_IMAGE}
     user: 0:0

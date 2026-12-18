@@ -5,6 +5,8 @@
 !app/**
 !upload-page/
 !upload-page/**
+!download/
+!download/**
 **/*.pem
 **/*.key
 **/.env*

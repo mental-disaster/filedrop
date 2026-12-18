@@ -24,7 +24,7 @@ COMPOSE = '/usr/local/sbin/filedrop-compose'
 DATABASE = DATA / 'state' / 'state.sqlite'
 AGENT = PRIVATE / 'agent.json'
 ADMIN_EVENTS = ('admin_visit', 'admin_denied', 'download', 'code_issued', 'code_revoked',
-                'file_deleted', 'upload_cancelled', 'lockdown')
+                'file_deleted', 'upload_cancelled', 'lockdown', 'link_issued', 'link_revoked')
 ALERTS = {'anomaly': '이상 이벤트', 'first': '새 VPN 접속지', 'unknown': '미등록 관리 기기',
           'daily_failed': '일일 요약 실패'}
 
@@ -118,7 +118,7 @@ def summarize(db, now):
     first = db.execute("SELECT count(*) FROM events WHERE type='vpn_change' AND at>=? "
                        "AND json_extract(detail,'$.first')=1", (start,)).fetchone()[0]
     return (f"업로드 {counts.get('upload_finished', 0)} · 다운로드 {counts.get('download', 0)} · "
-            f"코드 발급 {counts.get('code_issued', 0)}\n"
+            f"공개 다운로드 {counts.get('public_download', 0)} · 코드 발급 {counts.get('code_issued', 0)}\n"
             f"업로드 거부 {counts.get('upload_denied', 0)} (IP {distinct}) · 관리 거부 {counts.get('admin_denied', 0)}\n"
             f"관리 접속 {counts.get('admin_visit', 0)} · 미등록 {unknown} · 이상 {counts.get('anomaly', 0)}\n"
             f"VPN 변경 {counts.get('vpn_change', 0)} · 새 대역 {first}")

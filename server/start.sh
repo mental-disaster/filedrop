@@ -16,7 +16,10 @@ install -m 0644 server/99filedrop-security /etc/apt/apt.conf.d/
 systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
 /usr/local/sbin/filedrop-compose config --quiet
 /usr/local/sbin/filedrop-compose pull app tusd
-/usr/local/sbin/filedrop-compose up --no-build --pull never -d --wait --wait-timeout 90 app page tusd
+if ! grep -q '^DOWNLOAD_ORIGIN=https://' /etc/filedrop/project.env; then
+  /usr/local/sbin/filedrop-compose --profile download stop download
+fi
+/usr/local/sbin/filedrop-compose up --no-build --pull never -d --wait --wait-timeout 90
 /usr/local/sbin/filedrop-compose ps --format '{{.Service}} {{.State}} {{.Health}}'
 curl --max-time 5 -fsS -o /dev/null -w 'Page %{http_code}\n' http://127.0.0.1:8083/
 curl --max-time 5 -sS -o /dev/null -w 'Tus %{http_code}\n' -X OPTIONS http://127.0.0.1:8080/files/

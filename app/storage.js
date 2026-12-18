@@ -5,6 +5,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { fileID } from './db.js'
+import { Links } from './links.js'
 
 function stat(path) {
   return lstatSync(path, { throwIfNoEntry: false })
@@ -24,6 +25,7 @@ export class Storage {
   constructor(store, config) {
     this.store = store
     this.config = config
+    this.links = new Links(store)
   }
 
   path(file, completed = false) {
@@ -76,6 +78,7 @@ export class Storage {
   }
 
   remove(file, type, actor = {}) {
+    if (type === 'file_deleted') this.links.cancelStreams(file.id)
     const path = this.path(file, file.status === 'ready')
     if (file.status === 'uploading') {
       unlink(path + '.info')
@@ -90,6 +93,7 @@ export class Storage {
 
   lockdown(actor) {
     const store = this.store
+    const links = this.links.lockdown()
     const revoked = store.sql('UPDATE codes SET revoked_at=? WHERE revoked_at IS NULL AND expires_at>?')
       .run(store.now(), store.now()).changes
     const active = store.sql("SELECT * FROM files WHERE status='uploading'").all()
@@ -102,7 +106,7 @@ export class Storage {
         store.log('anomaly', actor, file, { reason: 'cancel_failed' })
       }
     }
-    const result = { revoked, cancelled, failed: active.length - cancelled }
+    const result = { revoked, links, cancelled, failed: active.length - cancelled }
     store.log('lockdown', actor, {}, result)
     return result
   }

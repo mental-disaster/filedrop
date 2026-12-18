@@ -40,6 +40,14 @@ export class Store {
         created_at INTEGER NOT NULL, completed_at INTEGER, expires_at INTEGER
       ) STRICT;
       CREATE INDEX IF NOT EXISTS files_code ON files(code_id);
+      CREATE TABLE IF NOT EXISTS links (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, token_hash TEXT NOT NULL UNIQUE,
+        file_id TEXT NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, max_uses INTEGER NOT NULL,
+        uses INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
+        covered TEXT NOT NULL DEFAULT '[]'
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS links_file ON links(file_id);
       CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, type TEXT NOT NULL,
         ip TEXT, country TEXT, agent TEXT, device TEXT, ray TEXT,
@@ -114,9 +122,10 @@ export class Store {
 
   prune() {
     const cutoff = this.now() - this.limits.history
+    this.sql('DELETE FROM links WHERE expires_at<=?').run(this.now())
     this.sql('DELETE FROM codes WHERE expires_at<?').run(cutoff)
     this.sql('DELETE FROM events WHERE at<?').run(cutoff)
-    for (const type of ['upload_denied', 'admin_denied', 'anomaly']) {
+    for (const type of ['upload_denied', 'admin_denied', 'anomaly', 'download_part']) {
       this.sql(`DELETE FROM events WHERE type=? AND id <=
         (SELECT id FROM events WHERE type=? ORDER BY id DESC LIMIT 1 OFFSET ?)`)
         .run(type, type, this.limits.eventCap)

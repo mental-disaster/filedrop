@@ -5,4 +5,8 @@ if ! mountpoint -q /srv/filedrop/data; then
   echo 'Storage is not mounted' >&2
   exit 1
 fi
-exec docker compose -p filedrop --env-file /etc/filedrop/project.env -f compose.yml "$@"
+profile=()
+if grep -q '^DOWNLOAD_ORIGIN=https://' /etc/filedrop/project.env; then
+  profile=(--profile download)
+fi
+exec docker compose -p filedrop --env-file /etc/filedrop/project.env -f compose.yml "${profile[@]}" "$@"

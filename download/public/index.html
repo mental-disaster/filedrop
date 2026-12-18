@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>공유 파일 받기 · Filedrop</title>
+<link rel="stylesheet" href="/d/style.css">
+<script defer src="/d/start.js"></script>
+</head>
+<body>
+<main>
+  <strong>Filedrop</strong>
+  <section>
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 15V9a3 3 0 0 1 3-3h12l6 6h16a3 3 0 0 1 3 3v23a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4Z"/><path d="M24 19v14m-6-6 6 6 6-6"/></svg>
+    <h1>공유 파일 받기</h1>
+    <p id="note">전달받은 링크를 다시 열어 주세요.</p>
+    <noscript>파일을 받으려면 자바스크립트를 허용해 주세요.</noscript>
+    <form action="/d/open" method="post" autocomplete="off" hidden>
+      <input type="hidden" name="token"><button>다운로드</button>
+    </form>
+  </section>
+  <small>보낸 사람을 신뢰할 수 있을 때만 파일을 열어 주세요.</small>
+</main>
+</body>
+</html>

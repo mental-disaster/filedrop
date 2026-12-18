@@ -198,6 +198,46 @@ test('VPN change tracking, first prefix per device and event pagination', async 
   assert.equal((await request('/api/events?type=anomaly&before=bad')).statusCode, 400)
 })
 
+test('VPN-only link issuance, expiry clamp, revocation and secret redaction', async t => {
+  const { request, config, store, advance } = await fixture(t)
+  const id = '9'.repeat(32)
+  const path = '/api/files/' + id + '/links'
+  const create = (data = {}, headers) => request(path, 'POST', data, headers)
+  assert.equal((await create()).statusCode, 403)
+  config.downloadOrigin = 'https://download.example.org'
+  assert.equal((await create()).statusCode, 404)
+  store.sql("INSERT INTO files(id,name,size,status,created_at) VALUES (?,?,?,'uploading',?)")
+    .run(id, 'file.bin', 12, store.now())
+  assert.equal((await create()).statusCode, 404)
+  store.sql("UPDATE files SET status='ready',expires_at=?").run(store.now() + 300)
+  for (const input of [{ ttl: 0 }, { ttl: 86401 }, { uses: -1 }, { uses: 11 }, { uses: '1' }, { id }]) {
+    assert.equal((await create(input)).statusCode, 400)
+  }
+  assert.equal((await create({}, { origin: 'https://download.example.org' })).statusCode, 403)
+  const issued = await create()
+  assert.equal(issued.statusCode, 201)
+  const { url, expires, uses, id: linkId } = issued.json()
+  assert.match(url, /^https:\/\/download\.example\.org\/d\/#[\w-]{43}$/)
+  assert.equal(expires, store.now() + 300)
+  assert.equal(uses, 1)
+  const token = new URL(url).hash.slice(1)
+  const rows = store.sql('SELECT * FROM links').all()
+  assert.equal(rows[0].token_hash, createHash('sha256').update(token).digest('hex'))
+  assert.ok(!JSON.stringify(rows).includes(token))
+  const state = await request('/api/state')
+  assert.equal(state.json().links[0].file_id, id)
+  for (const result of [state, await request('/api/events')]) {
+    assert.ok(!result.body.includes(token) && !result.body.includes(rows[0].token_hash))
+  }
+  assert.equal((await request('/api/links/' + linkId, 'DELETE')).statusCode, 204)
+  assert.equal((await request('/api/state')).json().links.length, 0)
+  await create({ ttl: 60, uses: 2 })
+  advance(60)
+  assert.equal((await request('/api/state')).json().links.length, 0)
+  advance(240)
+  assert.equal((await create()).statusCode, 404)
+})
+
 test('ordinary browser management serves no app manifest, worker or subscription API', async t => {
   const { request } = await fixture(t)
   const home = await request('/')

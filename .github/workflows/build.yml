@@ -27,6 +27,7 @@ jobs:
       - run: python3 -m unittest discover -s test -p 'test_*.py'
       - run: npm run integration
       - run: docker compose --env-file .env.example config --quiet
+      - run: DOWNLOAD_ORIGIN=https://download.example.org docker compose --env-file .env.example --profile download config --quiet
 
   publish:
     needs: verify

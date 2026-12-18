@@ -5,7 +5,7 @@ umask 077
 base=/srv/filedrop
 image=/var/lib/filedrop/data.ext4
 data=$base/data
-for id in 12001 12002 12003 12004; do
+for id in 12001 12002 12003 12004 12005; do
   if getent passwd "$id" >/dev/null || getent group "$id" >/dev/null; then
     echo "Host already uses reserved ID $id" >&2
     exit 1
