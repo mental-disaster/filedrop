@@ -47,8 +47,8 @@
       <article><h2>일일 점검</h2><small id="dailyAt"></small><dl id="daily"></dl></article>
     </div>
     <article><h2>인증서</h2><div id="certs"></div></article>
-    <article><h2>업로드 보호</h2><p id="denied"></p>
-      <p>긴급 차단하면 활성 코드가 모두 폐기되고 진행 중인 업로드도 취소돼요. 완료된 파일은 유지돼요.</p>
+    <article><h2>전송 보호</h2><p id="denied"></p><p id="sharingStatus"></p>
+      <p>긴급 차단하면 모든 코드와 공유 링크가 폐기되고 진행 중인 업로드와 공개 다운로드가 중단돼요. 완료된 파일은 유지돼요.</p>
       <button class="destructive" id="lock">긴급 차단</button></article>
   </section>
   <footer><span>Filedrop</span><span id="updated">상태 확인 중</span></footer>
@@ -70,6 +70,25 @@
   <h2>발급한 코드</h2><output id="secret"></output>
   <p id="expiry"></p><p>창을 닫으면 다시 볼 수 없어요.</p>
   <div class="buttons"><button class="primary" id="copyCode">코드 복사</button><button class="secondary close">닫기</button></div>
+</dialog>
+<dialog id="linkDialog" aria-labelledby="linkTitle">
+  <form id="linkForm">
+    <div class="row"><h2 id="linkTitle">다운로드 링크 발급</h2><button type="button" class="close" aria-label="닫기">×</button></div>
+    <b id="shareName" class="name"></b>
+    <div class="fields">
+      <label>유효 시간 (분)<input name="ttl" type="number" min="1" max="1440" required></label>
+      <label>다운로드 횟수<input name="uses" type="number" min="1" required></label>
+    </div>
+    <p id="linkNote"></p>
+    <p>링크가 있는 누구나 받을 수 있어요. 이어받기는 파일 전체가 전송되면 1회로 계산해요.</p>
+    <button class="primary full" type="submit">링크 만들기</button>
+  </form>
+</dialog>
+<dialog id="linkResult" aria-labelledby="linkReady">
+  <h2 id="linkReady">공유 링크가 준비됐어요</h2>
+  <label>다운로드 주소<input id="linkURL" readonly autocomplete="off" spellcheck="false"></label>
+  <p id="linkExpiry"></p><p>창을 닫으면 주소를 다시 볼 수 없어요.</p>
+  <div class="buttons"><button class="primary" id="copyLink">링크 복사</button><button class="secondary close">닫기</button></div>
 </dialog>
 <dialog id="confirmDialog">
   <form method="dialog">

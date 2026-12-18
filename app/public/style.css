@@ -63,6 +63,14 @@ progress::-moz-progress-bar { background:var(--green) }
 .fileicon { background:#e8f3ef; width:42px; height:46px; display:grid; place-items:center; color:var(--green); font-size:.66rem; font-weight:850; border-radius:11px }
 .file progress { max-width:370px; height:5px; margin:7px 0 }
 .file .buttons { gap:4px }
+.shares { grid-column:2/-1; background:#f3f8f6; padding:3px 14px; border-radius:12px }
+.shares .row { padding:9px 0 }
+.shares .row+.row { border-top:1px solid #d9e9e2 }
+.shares b { color:var(--green); font-size:.88rem }
+.shares small { overflow-wrap:anywhere }
+#linkForm .fields { grid-template-columns:1fr 1fr }
+#shareName { margin-top:16px; color:var(--green); overflow-wrap:anywhere }
+#linkURL { font-family:Consolas,monospace; background:#eff8f3 }
 .file small { display:block; margin-top:3px }
 .badge { display:inline-block; color:#146350; background:#e4f5ee; border-radius:7px; padding:3px 8px; font-size:.81rem; font-weight:650 }
 .pending { background:#fff2dc; color:#865523 }
@@ -103,7 +111,7 @@ input { width:100%; margin-top:7px; padding:10px; border-radius:10px; border:1px
 button.close[type=button] { font-size:1.45rem; padding:0 5px }
 #secret { display:block; text-align:center; background:#e2f3eb; font:bold 2rem/2.5 Consolas,monospace; letter-spacing:3px; color:var(--green); border-radius:12px; margin-top:16px }
 #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); padding:12px 20px; color:#fff; background:#172f2a; z-index:3; border-radius:12px; width:max-content; max-width:90%; font-size:.92rem; box-shadow:0 4px 20px #0001 }
-@media(max-width:780px) {
+@media(max-width:900px) {
   .header { flex-wrap:wrap; gap:0; height:auto; padding:10px 0 0 }
   nav { order:3; width:100%; height:48px; justify-content:space-around; gap:14px }
   nav a { flex:1; text-align:center; font-size:.94rem }
@@ -119,6 +127,8 @@ button.close[type=button] { font-size:1.45rem; padding:0 5px }
   .file { grid-template-columns:36px minmax(0,1fr); gap:10px; padding:16px }
   .fileicon { width:36px; height:40px }
   .file .status, .file .buttons { grid-column:2; display:flex; align-items:center; gap:8px }
+  .file .buttons { grid-column:1/-1; justify-content:flex-end; gap:5px }
+  .shares { grid-column:1/-1 }
   .code small { font-size:.82rem }
   .code small span { display:block }
   #codeList:has(.empty) { min-height:56px }

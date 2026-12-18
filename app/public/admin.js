@@ -7,6 +7,7 @@ const labels = {
   file_hashed: '해시 기록', file_expired: '파일 만료', file_deleted: '파일 삭제',
   admin_visit: '관리 화면 접속', admin_denied: '관리 요청 거부', download: '다운로드',
   code_issued: '코드 발급', code_revoked: '코드 폐기', lockdown: '긴급 차단',
+  link_issued: '링크 발급', link_revoked: '링크 폐기', public_download: '공개 다운로드 완료', download_part: '공개 부분 전송',
   vpn_change: 'VPN 접속지 변경', anomaly: '이상 이벤트', started: '서비스 시작'
 }
 let snapshot, filter = 'all', before = null, toastTimer, stateRequest, eventsRequest
@@ -67,6 +68,7 @@ function renderFiles() {
   const open = new Set([...list.querySelectorAll('details[open]')].map(el => el.dataset.id))
   list.replaceChildren()
   const files = snapshot.files.filter(f => filter === 'all' || f.status === filter)
+  const links = Map.groupBy(snapshot.links, link => link.file_id)
   $('fileCount').textContent = files.length
   if (!files.length) {
     const empty = node('div', null, 'empty')
@@ -105,10 +107,29 @@ function renderFiles() {
       link.href = '/api/files/' + file.id + '/download'
       link.download = file.name
       actions.append(link)
+      if (snapshot.sharing && file.expires_at > snapshot.now) {
+        actions.append(button('링크 발급', () => showLinkForm(file), 'primary compact'))
+      }
     }
     const label = ready ? '삭제' : '업로드 취소'
     actions.append(button(label, () => remove('files/' + file.id, label, file.name + ' · 복구할 수 없어요.', label), 'compact danger'))
     row.append(node('span', ext, 'fileicon'), info, status, actions)
+    if (links.has(file.id)) {
+      const shares = node('div', null, 'shares')
+      for (const link of links.get(file.id)) {
+        const item = node('div', null, 'row')
+        const detail = node('div')
+        const title = '공유 링크 #' + link.id
+        const available = Math.max(0, (link.max_uses + 1) * file.size - link.bytes)
+        const status = link.active ? '전송 중' : '남은 전송량 ' + bytes(available).replace(' ', '\u00a0')
+        detail.append(node('b', title + ' · ' + link.uses + ' / ' + link.max_uses + '회 완료'),
+          node('small', date(link.expires_at) + ' 만료 · ' + status))
+        item.append(detail, button('폐기', () => remove('links/' + link.id, title + ' 폐기',
+          file.name + ' · 이 링크로 진행 중인 다운로드도 중단돼요.', '폐기')))
+        shares.append(item)
+      }
+      row.append(shares)
+    }
     list.append(row)
   }
 }
@@ -177,6 +198,9 @@ function renderState() {
     $('codeList').append(row)
   }
   $('denied').textContent = '지난 24시간 코드 오류 ' + snapshot.errors + '건'
+  $('sharingStatus').textContent = snapshot.sharing
+    ? '공개 다운로드 사용 중 · 유효한 링크 ' + snapshot.links.length + '개'
+    : '공개 다운로드 꺼짐 · 서버에 다운로드 주소가 설정되지 않았어요.'
   $('certs').replaceChildren()
   const warnings = []
   for (const cert of certificates) {
@@ -217,6 +241,9 @@ async function refresh() {
       ? '관리 서버가 요청을 처리하지 못했어요. HTTP ' + error.message : 'VPN에 연결되지 않음. WireGuard 연결을 확인해 주세요.'
     $('issue').disabled = $('lock').disabled = true
     $('resultDialog').close()
+    $('linkDialog').close()
+    $('linkResult').close()
+    $('sharingStatus').textContent = ''
     $('updated').textContent = '다시 연결하는 중'
     $('used').textContent = '—'
     $('meter').value = 0
@@ -236,7 +263,8 @@ async function events(append = false) {
     if (eventsRequest !== current) return
     if (!append) $('history').replaceChildren()
     for (const row of data.rows) {
-      const unknown = !row.device && row.ip && !row.type.startsWith('upload_')
+      const unknown = !row.device && row.ip && !row.type.startsWith('upload_') &&
+        !['public_download', 'download_part'].includes(row.type)
       const alert = row.detail?.first || unknown || ['anomaly', 'admin_denied'].includes(row.type)
       const item = node('details', null, alert ? 'alert' : '')
       const summary = node('summary', labels[row.type] || row.type)
@@ -250,7 +278,17 @@ async function events(append = false) {
         '코드 메모':code.label, '발급 기기':code.device, '발급 시각':date(code.created_at),
         '만료 시각':date(code.expires_at), '코드 한도':code.max_files + '개 · ' + bytes(code.max_bytes)
       })
-      if (row.type !== 'code_issued' || !code) Object.assign(lines, row.detail)
+      if (['link_issued', 'link_revoked', 'public_download', 'download_part'].includes(row.type)) {
+        const d = row.detail
+        lines['공유 링크'] = '#' + d.link
+        if (d.expires) lines['링크 만료'] = date(d.expires)
+        if (d.uses) lines['다운로드 한도'] = d.uses + '회'
+        if (d.bytes != null) {
+          lines['시작 위치'] = d.start + ' B'
+          lines['전송량 차감'] = bytes(d.bytes)
+          lines['요청 결과'] = d.finished ? '전송 완료' : '중단'
+        }
+      } else if (row.type !== 'code_issued' || !code) Object.assign(lines, row.detail)
       const details = Object.entries(lines).filter(([, v]) => v != null && v !== '').map(([k,v]) => k + '  ' + v).join('\n')
       item.append(summary, node('div', details || '추가 정보 없음', 'details'))
       $('history').append(item)
@@ -293,12 +331,49 @@ $('issueForm').onsubmit = async event => {
 }
 $('resultDialog').onclose = () => { $('secret').textContent = '' }
 $('copyCode').onclick = () => copy($('secret').textContent)
+function showLinkForm(file) {
+  const form = $('linkForm')
+  const { linkTTL, linkUses, maxLinkUses } = snapshot.limits
+  form.dataset.file = file.id
+  form.elements.ttl.value = Math.max(1, Math.floor(linkTTL / 60))
+  form.elements.uses.value = linkUses
+  form.elements.uses.max = maxLinkUses
+  $('shareName').textContent = file.name
+  const describe = () => {
+    const count = Number(form.elements.uses.value)
+    const budget = form.elements.uses.validity.valid ? ' · 총 전송량 한도 ' + bytes((count + 1) * file.size) : ''
+    $('linkNote').textContent = '파일 만료 시각 ' + date(file.expires_at) + '까지만 유효해요.' + budget
+  }
+  form.elements.uses.oninput = describe
+  describe()
+  $('linkDialog').showModal()
+}
+$('linkForm').onsubmit = async event => {
+  event.preventDefault()
+  const form = event.currentTarget
+  const submit = event.submitter
+  submit.disabled = true
+  try {
+    const issued = await api('files/' + form.dataset.file + '/links', 'POST', {
+      uses: Number(form.elements.uses.value), ttl: Number(form.elements.ttl.value) * 60
+    })
+    $('linkDialog').close()
+    $('linkURL').value = issued.url
+    $('linkExpiry').textContent = '링크 #' + issued.id + ' · ' + date(issued.expires) + ' 만료 · 최대 ' + issued.uses + '회'
+    $('linkResult').showModal()
+    await refresh()
+  } catch { notify('링크를 만들 수 없어요. 파일 만료와 연결 상태를 확인하세요.') }
+  finally { submit.disabled = false }
+}
+$('linkResult').onclose = () => { $('linkURL').value = '' }
+$('linkURL').onfocus = () => $('linkURL').select()
+$('copyLink').onclick = () => copy($('linkURL').value)
 document.querySelectorAll('.close').forEach(el => { el.onclick = () => el.closest('dialog').close() })
 $('lock').onclick = async () => {
-  if (!await confirmAction('긴급 차단', '모든 코드를 폐기하고 전송 중인 파일을 삭제해요. 이 작업은 되돌릴 수 없어요.', '전체 차단')) return
+  if (!await confirmAction('긴급 차단', '코드와 링크를 모두 폐기해요. 진행 중인 업로드를 삭제하고 공개 다운로드를 중단해요. 되돌릴 수 없어요.', '전체 차단')) return
   try {
     const result = await api('lockdown', 'POST')
-    notify(`코드 ${result.revoked}개 폐기 · 업로드 ${result.cancelled}개 취소` + (result.failed ? ' · 일부 취소 실패' : ''))
+    notify(`코드 ${result.revoked}개 · 링크 ${result.links}개 폐기 · 업로드 ${result.cancelled}개 취소` + (result.failed ? ' · 일부 취소 실패' : ''))
     await refresh()
   } catch { notify('긴급 차단에 실패했어요. 서버를 확인해 주세요.') }
 }
