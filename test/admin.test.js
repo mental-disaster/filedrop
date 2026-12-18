@@ -8,7 +8,7 @@ import { Store, codeHash } from '../app/db.js'
 import { Storage } from '../app/storage.js'
 import { admin } from '../app/admin.js'
 import { range, disposition } from '../app/download.js'
-import { refreshHost } from '../app/status.js'
+import { refreshHost, certificateStatus } from '../app/status.js'
 import { defaults, day } from '../app/config.js'
 
 const origin = 'https://[::1]:8081'
@@ -22,7 +22,8 @@ async function fixture(t) {
     incoming: join(base, 'incoming'), completed: join(base, 'completed'), status: base, origin,
     devices: { [ip]: 'desktop' },
     certificates: {
-      server: { validTo: new Date((now + 14 * day) * 1000).toUTCString() }
+      server: { validFrom: new Date((now - 166 * day) * 1000).toUTCString(),
+        validTo: new Date((now + 14 * day) * 1000).toUTCString() }
     }
   }
   mkdirSync(config.incoming)
@@ -68,6 +69,53 @@ test('admin Host, Origin and cross-site checks precede writes; secrets absent fr
   assert.equal(store.activeCodes().length, 0)
   assert.equal((await request('/api/events?type=admin_visit')).json().rows.length, 2)
   assert.equal((await request('/api/lockdown', 'POST')).json().failed, 0)
+})
+
+test('separate collection times, stale warnings and allowlisted host measurements', async t => {
+  const { request, store, config, advance } = await fixture(t)
+  const host = async () => (await request('/api/state')).json().host
+  assert.equal((await host()).at, null)
+  const tick = join(config.status, 'health.json')
+  const daily = join(config.status, 'daily.json')
+  writeFileSync(tick, JSON.stringify({
+    at: store.now(), root: 23, data: 81, database: true, peers: true,
+    reboot: { pending: true, days: 0 }, containers: { running: 2, expected: 3, restarts: 1, token: 'secret' }
+  }))
+  writeFileSync(daily, JSON.stringify({
+    at: store.now(), patches: { installed: 0, failures: 1 }, image: { pending: true, days: 5 }, oom: 2,
+    database: false, secret: 'secret'
+  }))
+  const initial = await host()
+  assert.doesNotMatch(JSON.stringify(initial), /secret/)
+  assert.equal(initial.daily.image.days, 5)
+  assert.equal(initial.daily.oom, 2)
+  assert.equal(initial.daily.patches.failures, 1)
+  assert.equal(initial.containers.running, 2)
+  assert.equal(initial.stale, false)
+  advance(180)
+  assert.equal((await host()).stale, true)
+  assert.equal((await host()).daily.stale, false)
+  advance(26 * 3600)
+  assert.equal((await host()).daily.stale, true)
+  writeFileSync(tick, '{')
+  writeFileSync(daily, JSON.stringify({ at: store.now() + 100, oom: -1 }))
+  assert.equal((await host()).at, null)
+  assert.equal((await host()).daily.oom, null)
+  assert.equal((await host()).daily.stale, true)
+})
+
+test('certificate thresholds scale to the actual certificate lifetime', () => {
+  const start = 1800000000
+  function level(lifetime, remaining) {
+    const server = { validFrom: new Date(start * 1000), validTo: new Date((start + lifetime * day) * 1000) }
+    return certificateStatus({ server }, start + (lifetime - remaining) * day)[0].level
+  }
+  assert.equal(level(90, 31), 'normal')
+  assert.equal(level(90, 30), 'warning')
+  assert.equal(level(90, 9), 'urgent')
+  assert.equal(level(3650, 91), 'normal')
+  assert.equal(level(3650, 30), 'urgent')
+  assert.equal(level(45, 5), 'urgent')
 })
 
 test('safe attachment, partial retrieval, HEAD, deletion and download log', async t => {

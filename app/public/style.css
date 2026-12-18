@@ -74,6 +74,16 @@ summary { cursor:pointer; font-size:.82rem; color:var(--green) }
 .empty img { display:block; margin:auto auto 14px; width:54px; height:54px }
 #settings, #events { max-width:840px; margin:auto }
 #settings article { margin-bottom:18px }
+.checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr)); column-gap:18px }
+.checks small { display:block; margin-top:4px }
+.checks dl { margin:16px 0 0 }
+.checks dl>div { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 0; border-top:1px solid var(--line) }
+.checks dt, .checks dd { font-size:.91rem }
+.checks dd { margin:0; font-weight:650; text-align:right; font-variant-numeric:tabular-nums }
+.checks .late { color:#994400; font-weight:650 }
+.checks small.late+dl { color:var(--muted) }
+#warn a { font-weight:700; text-decoration:underline; white-space:nowrap }
+main:has(#settings:not([hidden])) #warn a { display:none }
 .buttons { justify-content:flex-start; flex-wrap:wrap; gap:9px }
 #history details { border-bottom:1px solid var(--line); padding:16px 22px; overflow-wrap:anywhere }
 #history summary { font-size:.95rem; color:var(--ink); line-height:1.8 }

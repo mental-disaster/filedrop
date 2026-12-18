@@ -11,5 +11,5 @@ TimeoutStartSec=240s
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=/var/lib/filedrop
+ReadWritePaths=/var/lib/filedrop /srv/filedrop/status
 NoNewPrivileges=yes

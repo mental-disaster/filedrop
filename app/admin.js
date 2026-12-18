@@ -2,7 +2,7 @@ import Fastify from 'fastify'
 import { readFileSync } from 'node:fs'
 import { clean } from './db.js'
 import { normalizeIP, day } from './config.js'
-import { certificateStatus } from './status.js'
+import { certificateStatus, hostStatus } from './status.js'
 import { download } from './download.js'
 
 const positive = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
@@ -66,7 +66,7 @@ export function admin(store, storage, config, options = {}) {
       AND json_extract(detail,'$.reason')='invalid_code'`).get(store.now() - day)
     return {
       files, codes: store.activeCodes(), limits: store.limits, usage: store.usage(),
-      errors: errors.n, now: store.now(),
+      errors: errors.n, now: store.now(), host: hostStatus(config.status, store.now()),
       certificates: certificateStatus(config.certificates, store.now())
     }
   })

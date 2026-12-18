@@ -10,13 +10,13 @@
 <header><div class="wrap header">
   <a class="brand" href="/"><img src="/icon.svg" width="42" height="42" alt="">Filedrop</a>
   <nav aria-label="관리 메뉴">
-    <a href="#files" aria-current="page">파일함</a><a href="#events">이력</a><a href="#settings">보안</a>
+    <a href="#files" aria-current="page">파일함</a><a href="#events">이력</a><a href="#settings">서버·보안</a>
   </nav>
   <span id="network" role="status">연결 중</span>
 </div></header>
 <main class="wrap">
   <div id="offline" role="status" hidden>VPN에 연결되지 않음. WireGuard 연결을 확인해 주세요.</div>
-  <div id="warn" role="status" hidden></div>
+  <div id="warn" role="status" hidden><span id="warningText"></span> <a href="#settings">서버 상태 보기</a></div>
   <section id="files" class="view">
     <div class="heading"><div><p class="eyebrow">WORKSPACE</p><h1>파일함</h1></div>
       <button id="issue" class="primary" disabled>＋ 코드 발급</button></div>
@@ -41,7 +41,11 @@
     <button class="secondary" id="more" hidden>이전 기록 더 보기</button>
   </section>
   <section id="settings" class="view" hidden>
-    <div class="heading"><div><p class="eyebrow">SECURITY</p><h1>보안</h1></div></div>
+    <div class="heading"><div><p class="eyebrow">SERVER &amp; SECURITY</p><h1>서버·보안</h1></div></div>
+    <div class="checks">
+      <article><h2>서버 상태</h2><small id="healthAt"></small><dl id="health"></dl></article>
+      <article><h2>일일 점검</h2><small id="dailyAt"></small><dl id="daily"></dl></article>
+    </div>
     <article><h2>인증서</h2><div id="certs"></div></article>
     <article><h2>업로드 보호</h2><p id="denied"></p>
       <p>긴급 차단하면 활성 코드가 모두 폐기되고 진행 중인 업로드도 취소돼요. 완료된 파일은 유지돼요.</p>

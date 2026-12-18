@@ -113,6 +113,48 @@ function renderFiles() {
   }
 }
 
+function renderHost(host, warnings) {
+  const { containers, daily } = host
+  function collected(id, title, data, interval) {
+    const note = !data.at ? '수집 기록 없음' : data.stale ? '수집 지연' : interval
+    $(id).textContent = (data.at ? '마지막 수집 ' + date(data.at) + ' · ' : '') + note
+    $(id).className = data.stale ? 'late' : ''
+    if (data.stale) warnings.push(title + ' ' + note)
+  }
+  function metric(id, name, value, alert = false) {
+    const line = node('div')
+    line.append(node('dt', name), node('dd', value ?? '확인 실패', alert || value == null ? 'danger' : ''))
+    $(id).append(line)
+    if (alert || value == null) warnings.push(name + ' ' + (value ?? '확인 실패'))
+  }
+  for (const id of ['health', 'daily']) $(id).replaceChildren()
+  collected('healthAt', '서버 상태', host, '1분 간격')
+  collected('dailyAt', '일일 점검', daily, '매일 09시 KST')
+  if (host.at) {
+    if (containers) {
+      metric('health', '가동 컨테이너', containers.running + ' / ' + containers.expected,
+        containers.running !== containers.expected)
+      metric('health', '자동 재시작 누적', containers.restarts + '회', containers.restarts > 0)
+    } else metric('health', '컨테이너', null)
+    for (const [name, used] of [['루트 디스크', host.root], ['파일 디스크', host.data]]) {
+      metric('health', name, used == null ? null : used + '% 사용', used >= 90)
+    }
+    metric('health', '재부팅', !host.reboot ? null : host.reboot.pending
+      ? '대기 ' + host.reboot.days + '일' : '필요 없음', host.reboot?.pending)
+    metric('health', 'VPN 접속지 수집', host.peers ? '정상' : null)
+    metric('health', '이력 DB 읽기', host.database ? '정상' : null)
+  }
+  if (daily.failed) warnings.push('일일 점검 실패')
+  if (daily.at) {
+    const { image, patches, oom } = daily
+    metric('daily', '자동 보안 패치 · 24시간', patches
+      ? '성공 ' + patches.installed + ' · 오류 ' + patches.failures : null, patches?.failures > 0)
+    metric('daily', '메모리 부족 종료 · 24시간', oom == null ? null : oom + '회', oom > 0)
+    metric('daily', '앱 이미지', !image ? null : image.pending ? '적용 대기 ' + image.days + '일' : '최신 설정', image?.pending)
+    metric('daily', '이력 요약', daily.database ? '정상' : null)
+  }
+}
+
 function renderState() {
   const { usage, limits, codes, certificates } = snapshot
   $('used').textContent = bytes(usage.bytes)
@@ -145,7 +187,8 @@ function renderState() {
     if (cert.level !== 'normal') warnings.push((cert.level === 'urgent' ? '긴급 · ' : '') + name + ' ' + remaining)
     $('certs').append(row)
   }
-  $('warn').textContent = warnings.join(' / ')
+  renderHost(snapshot.host, warnings)
+  $('warningText').textContent = warnings.join(' · ')
   $('warn').hidden = !warnings.length
   $('issue').disabled = false
   $('lock').disabled = false
@@ -180,7 +223,7 @@ async function refresh() {
     for (const id of ['amount','remaining','capacity','codeCount','fileCount','denied','certs']) $(id).replaceChildren()
     $('warn').hidden = true
     snapshot = null
-    for (const id of ['codeList', 'list', 'history']) $(id).replaceChildren()
+    for (const id of ['codeList', 'list', 'history', 'healthAt', 'health', 'dailyAt', 'daily', 'warningText']) $(id).replaceChildren()
   }
 }
 
