@@ -163,6 +163,29 @@ test('idle, maximum lifetime, hard link rejection, lockdown and event cap', asyn
   assert.equal(store.sql('SELECT count(*) n FROM events').get().n, 0)
 })
 
+test('repeated denials cannot evict other kinds of evidence', () => {
+  const store = new Store(':memory:', { ...defaults, eventCap: 5 })
+  try {
+    const kinds = ['anomaly', 'admin_denied', 'upload_denied']
+    for (const type of [...kinds, 'download']) store.log(type, {}, {}, { n: 0 })
+    for (let n = 1; n <= 6; n++) store.log('upload_denied', {}, {}, { n })
+    store.prune()
+    const values = type => store.sql('SELECT detail FROM events WHERE type=? ORDER BY id').all(type)
+      .map(row => JSON.parse(row.detail).n)
+    assert.deepEqual(values('anomaly'), [0])
+    assert.deepEqual(values('admin_denied'), [0])
+    assert.deepEqual(values('upload_denied'), [2, 3, 4, 5, 6])
+    for (let n = 1; n <= 8; n++) {
+      for (const type of kinds) store.log(type, {}, {}, { n })
+    }
+    store.prune()
+    for (const type of kinds) assert.deepEqual(values(type), [4, 5, 6, 7, 8])
+    assert.deepEqual(values('download'), [0])
+  } finally {
+    store.close()
+  }
+})
+
 test('management requires an explicit HTTPS origin without credentials or paths', () => {
   const env = { ADMIN_BIND: '::1', HOOK_BIND: '127.0.0.1' }
   for (const ADMIN_ORIGIN of [undefined, '', 'http://admin.example.org:8081',

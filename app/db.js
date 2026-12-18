@@ -116,9 +116,11 @@ export class Store {
     const cutoff = this.now() - this.limits.history
     this.sql('DELETE FROM codes WHERE expires_at<?').run(cutoff)
     this.sql('DELETE FROM events WHERE at<?').run(cutoff)
-    this.sql(`DELETE FROM events WHERE type IN ('upload_denied','admin_denied','anomaly')
-      AND id <= (SELECT id FROM events WHERE type IN ('upload_denied','admin_denied','anomaly')
-        ORDER BY id DESC LIMIT 1 OFFSET ?)`).run(this.limits.eventCap)
+    for (const type of ['upload_denied', 'admin_denied', 'anomaly']) {
+      this.sql(`DELETE FROM events WHERE type=? AND id <=
+        (SELECT id FROM events WHERE type=? ORDER BY id DESC LIMIT 1 OFFSET ?)`)
+        .run(type, type, this.limits.eventCap)
+    }
   }
 
   close() {
