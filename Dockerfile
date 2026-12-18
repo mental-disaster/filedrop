@@ -1,4 +1,6 @@
 FROM node:26.15.0-alpine3.25@sha256:df75aada7d777a1df91caffb68473c444bd6c9704280d878e6d66b4f638a58d3
+ARG BUSYBOX_VERSION=1.38.0-r13
+RUN apk add --no-cache "busybox=$BUSYBOX_VERSION" "busybox-binsh=$BUSYBOX_VERSION" "ssl_client=$BUSYBOX_VERSION"
 WORKDIR /opt/filedrop
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
