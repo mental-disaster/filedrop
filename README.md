@@ -73,10 +73,31 @@ sudo bash server/storage.sh
 `storage.sh`는 첫 실행에 24GiB 파일을 새로 할당해 전용 ext4 루프 장치로 마운트한다. 준비 공간 28GiB와 사용하지 않는 숫자 ID 12001~12005가 필요하다. 기존 이미지나 데이터는 포맷하지 않는다. `/srv/filedrop/state`의 DB는 루트 디스크에, 업로드와 완료 파일은 전용 볼륨에 둔다. 기본 파일 한도는 10GiB, 합계 20GiB, 총 500개다.
 
 1. `sudo python3 server/configure.py "$APP_IMAGE"`를 실행한다. `/etc/filedrop/project.env`에 이미지, VPN 주소, 기기 목록이 저장된다. 초기 두 기기는 VPN 주소 오름차순으로 Desktop, Mobile이 된다. 필요하면 이름을 수정한다.
-2. 관리용 HTTPS는 별도로 준비한다. `ADMIN_ORIGIN`은 처음에 비어 있다. 관리 주소가 VPN을 통해 서버의 WireGuard 주소로 연결되고 브라우저가 해당 주소의 인증서를 신뢰하는지 확인한다. 예를 들어 `ADMIN_ORIGIN=https://admin.example.org:8081`처럼 경로와 끝의 슬래시 없이 입력한다. 서버 인증서와 중간 인증서를 순서대로 담은 `/etc/filedrop/tls/fullchain.pem`과 해당 개인키 `/etc/filedrop/tls/privkey.pem`을 준비한다. 디렉터리는 root 소유와 그룹 12001, 모드 0750으로 두고 두 파일은 같은 소유자와 그룹, 모드 0640으로 제한한다. 발급과 갱신은 운영자가 관리한다. 관리 주소나 인증서가 빠지면 서비스가 시작되지 않는다.
+2. 관리 주소가 VPN을 통해 서버의 WireGuard 주소로 연결되고 브라우저가 인증서를 신뢰하는지 확인한다. [Certbot 배포 훅](#certbot-배포-훅)을 쓰면 최초 설치 시 빈 `ADMIN_ORIGIN`과 TLS 파일을 준비한다. 직접 관리한다면 `ADMIN_ORIGIN=https://admin.example.org:8081`처럼 경로와 끝의 슬래시 없이 입력하고 서버 인증서와 중간 인증서를 순서대로 담은 `/etc/filedrop/tls/fullchain.pem`과 해당 개인키 `/etc/filedrop/tls/privkey.pem`을 준비한다. 디렉터리는 root 소유와 그룹 12001, 모드 0750으로 두고 두 파일은 같은 소유자와 그룹, 모드 0640으로 제한한다. 관리 주소나 인증서가 빠지면 서비스가 시작되지 않는다.
 3. 현재 세션을 유지하고 `sudo bash server/firewall.sh trial`을 실행한다. 5분 안에 **새 Lightsail 브라우저 SSH**로 접속하고 VPN 통신과 SSH 차단을 확인한다. 새 세션에서 `sudo bash /opt/filedrop/server/firewall.sh confirm`을 실행한다. 확인하지 않으면 시험 테이블이 제거된다. WAN 이름, VPN 주소 또는 전용 UID를 바꿀 때 방화벽 설정도 검토한다.
 4. `sudo bash server/start.sh`로 다이제스트를 지정한 이미지만 받아 시작한다. 서버가 관리 주소에 게시한 포트와 `sudo filedrop-compose ps`를 확인한다. VPN을 켜고 브라우저에서 `ADMIN_ORIGIN`에 지정한 주소로 접속한다. `sudo bash server/timers.sh`로 1분 단위 수집과 매일 한국 시간 09시 요약을 활성화한다.
 5. 공개 전 계정 MFA, 비용 알림, VPN 외부의 접근 차단, HTTPS 인증서와 파일 보관 기한을 확인한다. 서버 자격증명, 인증서, 개인키와 실제 설정은 커밋하지 않는다.
+
+### Certbot 배포 훅
+
+인증서 발급과 갱신 예약을 먼저 설정한다. 이 훅은 Certbot의 인증서 이름이 `filedrop-admin`이고, 인증서에 관리 호스트의 DNS 이름이 하나만 있으며, 호스트의 OpenSSL이 발급 체인을 신뢰하는 경우에 쓴다. 첫 설치 시 app은 정지 상태이고 `/etc/filedrop/tls`는 비어 있거나 없어야 한다. 실행 전 검토한 커밋과 서버의 인증서 이름을 확인한다.
+
+```bash
+cd /opt/filedrop
+sudo python3 -I server/certbot_deploy.py --install
+```
+
+최초 설치 결과는 `tls=staged`다. 인증서의 DNS 이름과 포트 8081로 관리 주소를 구성한다. 기존 관리 주소가 다르면 중단한다. 앱에는 인증서 체인과 서버 개인키만 읽기 전용으로 전달한다. Certbot의 계정 키와 원본 저장소는 마운트하지 않는다. 설치 명령은 앱을 시작하거나 방화벽을 변경하지 않는다.
+
+설치한 파일은 `/etc/letsencrypt/renewal-hooks/deploy/filedrop-admin`이다. root만 수정하고 실행할 수 있는 복사본이며 Git 업데이트가 자동으로 반영되지 않는다. 같은 경로에 내용이 다른 파일이 있으면 설치를 중단한다.
+
+[Certbot이 갱신에 성공하면](https://eff-certbot.readthedocs.io/en/stable/using.html#renewing-certificates) 해당 인증서의 체인과 개인키, 관리 주소를 검증한 뒤 상대 심볼릭 링크를 전환한다. 파일이 같으면 `tls=unchanged`로 끝난다. app이 실행 중이면 해당 컨테이너만 재시작하고 VPN 주소에서 새 인증서를 확인한다. 이때 진행 중인 전송이 끊길 수 있다. 확인에 실패하면 이전 파일로 되돌리고 재시작을 시도한다. app이 정지 상태면 파일만 준비한다.
+
+아래 명령은 현재 발급본을 다시 적용한다. 새 인증서를 요청하지 않는다. 갱신 작업 로그와 앱에서 제공하는 인증서도 확인한다.
+
+```bash
+sudo env RENEWED_LINEAGE=/etc/letsencrypt/live/filedrop-admin /etc/letsencrypt/renewal-hooks/deploy/filedrop-admin
+```
 
 ### 공개 업로드
 
