@@ -73,10 +73,11 @@ sudo bash server/storage.sh
 `storage.sh`는 첫 실행에 24GiB 파일을 새로 할당해 전용 ext4 루프 장치로 마운트한다. 준비 공간 28GiB와 사용하지 않는 숫자 ID 12001~12005가 필요하다. 기존 이미지나 데이터는 포맷하지 않는다. `/srv/filedrop/state`의 DB는 루트 디스크에, 업로드와 완료 파일은 전용 볼륨에 둔다. 기본 파일 한도는 10GiB, 합계 20GiB, 총 500개다.
 
 1. `sudo python3 server/configure.py "$APP_IMAGE"`를 실행한다. `/etc/filedrop/project.env`에 이미지, VPN 주소, 기기 목록이 저장된다. 초기 두 기기는 VPN 주소 오름차순으로 Desktop, Mobile이 된다. 필요하면 이름을 수정한다.
-2. 관리 주소가 VPN을 통해 서버의 WireGuard 주소로 연결되고 브라우저가 인증서를 신뢰하는지 확인한다. [Certbot 배포 훅](#certbot-배포-훅)을 쓰면 최초 설치 시 빈 `ADMIN_ORIGIN`과 TLS 파일을 준비한다. 직접 관리한다면 `ADMIN_ORIGIN=https://admin.example.org:8081`처럼 경로와 끝의 슬래시 없이 입력하고 서버 인증서와 중간 인증서를 순서대로 담은 `/etc/filedrop/tls/fullchain.pem`과 해당 개인키 `/etc/filedrop/tls/privkey.pem`을 준비한다. 디렉터리는 root 소유와 그룹 12001, 모드 0750으로 두고 두 파일은 같은 소유자와 그룹, 모드 0640으로 제한한다. 관리 주소나 인증서가 빠지면 서비스가 시작되지 않는다.
-3. 현재 세션을 유지하고 `sudo bash server/firewall.sh trial`을 실행한다. 5분 안에 **새 Lightsail 브라우저 SSH**로 접속하고 VPN 통신과 SSH 차단을 확인한다. 새 세션에서 `sudo bash /opt/filedrop/server/firewall.sh confirm`을 실행한다. 확인하지 않으면 시험 테이블이 제거된다. WAN 이름, VPN 주소 또는 전용 UID를 바꿀 때 방화벽 설정도 검토한다.
-4. `sudo bash server/start.sh`로 다이제스트를 지정한 이미지만 받아 시작한다. 서버가 관리 주소에 게시한 포트와 `sudo filedrop-compose ps`를 확인한다. VPN을 켜고 브라우저에서 `ADMIN_ORIGIN`에 지정한 주소로 접속한다. `sudo bash server/timers.sh`로 1분 단위 수집과 매일 한국 시간 09시 요약을 활성화한다.
-5. 공개 전 계정 MFA, 비용 알림, VPN 외부의 접근 차단, HTTPS 인증서와 파일 보관 기한을 확인한다. 서버 자격증명, 인증서, 개인키와 실제 설정은 커밋하지 않는다.
+2. [Certbot 배포 훅](#certbot-배포-훅)을 쓰면 최초 설치 시 빈 `ADMIN_ORIGIN`과 TLS 파일을 준비한다. 직접 관리한다면 `ADMIN_ORIGIN=https://admin.example.org:8081`처럼 경로와 끝의 슬래시 없이 입력하고 서버 인증서와 중간 인증서를 순서대로 담은 `/etc/filedrop/tls/fullchain.pem`과 해당 개인키 `/etc/filedrop/tls/privkey.pem`을 준비한다. 디렉터리는 root 소유와 그룹 12001, 모드 0750으로 두고 두 파일은 같은 소유자와 그룹, 모드 0640으로 제한한다. 관리 주소나 인증서가 빠지면 서비스가 시작되지 않는다.
+3. 현재 세션을 유지하고 `sudo bash server/firewall.sh trial`을 실행한다. 5분 안에 **새 Lightsail 브라우저 SSH**로 접속하고 VPN 통신과 SSH 차단을 확인한다. 새 세션에서 `sudo bash /opt/filedrop/server/firewall.sh confirm`을 실행한다. 확인하지 않으면 시험 테이블이 제거된다. 시험 시 생성된 터널용 시스템 계정 `filedrop-edge`는 남는다. 방화벽은 이 계정에서 보낸 통신에만 터널용 목적지 제한을 적용한다. WAN 이름, VPN 주소 또는 전용 UID를 바꿀 때 방화벽 설정도 검토한다.
+4. 관리 호스트 이름이 서버의 WireGuard 주소로 해석되게 한다. 서버에 [VPN 전용 DNS](#vpn-전용-dns)를 설정할 수 있다.
+5. `sudo bash server/start.sh`로 다이제스트를 지정한 이미지만 받아 시작한다. 서버가 관리 주소에 게시한 포트와 `sudo filedrop-compose ps`를 확인한다. VPN을 켜고 브라우저에서 `ADMIN_ORIGIN`에 지정한 주소로 접속한다. `sudo bash server/timers.sh`로 1분 단위 수집과 매일 한국 시간 09시 요약을 활성화한다.
+6. 공개 전 계정 MFA, 비용 알림, VPN 외부의 접근 차단, HTTPS 인증서와 파일 보관 기한을 확인한다. 서버 자격증명, 인증서, 개인키와 실제 설정은 커밋하지 않는다.
 
 ### Certbot 배포 훅
 
@@ -98,6 +99,23 @@ sudo python3 -I server/certbot_deploy.py --install
 ```bash
 sudo env RENEWED_LINEAGE=/etc/letsencrypt/live/filedrop-admin /etc/letsencrypt/renewal-hooks/deploy/filedrop-admin
 ```
+
+### VPN 전용 DNS
+
+Ubuntu 24.04에서 `systemd-resolved`를 사용하고 서버의 WireGuard 주소에 TCP·UDP 53번 포트가 비어 있을 때 쓴다. 먼저 호스트 방화벽을 확정한다. DNS 요청은 `wg0`에서 서버의 VPN 주소로 오는 것만 허용한다. Lightsail에 53번 규칙을 추가하거나 공개 DNS에 내부 주소를 등록할 필요가 없다.
+
+```bash
+cd /opt/filedrop
+sudo python3 -I server/vpn_dns.py install
+```
+
+`project.env`의 `ADMIN_ORIGIN`과 `VPN_ADDR`로 `/etc/hosts`에 한 줄을 추가하고 `/etc/systemd/resolved.conf.d/80-filedrop.conf`에 [DNSStubListenerExtra](https://manpages.ubuntu.com/manpages/noble/man5/resolved.conf.5.html)를 설정한다. 기존 이름이나 설정이 충돌하면 중단한다. DNS 서비스 재시작 동안 서버의 이름 조회가 잠시 끊길 수 있다. 설치 후 TCP·UDP 리스너와 로컬 주소 조회를 확인한다. 검증에 실패하면 이번 변경을 되돌리고 서비스 재시작을 시도한다. 최초 성공 시 `dns=installed`, 같은 설정으로 재검사하면 `dns=unchanged`가 나온다.
+
+- Windows에서는 관리 호스트의 정확한 이름 하나만 VPN DNS로 보내도록 [NRPT 규칙](https://learn.microsoft.com/powershell/module/dnsclient/add-dnsclientnrptrule) 하나를 설정할 수 있다. 호스트명 앞에 점을 붙이지 않는다.
+- 안드로이드에서는 WireGuard 터널의 DNS 서버에 서버 VPN 주소를 넣고 포함할 앱으로 관리용 브라우저만 선택한다. 선택한 앱의 다른 도메인 조회도 이 서버와 상위 DNS를 거칠 수 있다. 브라우저가 별도 보안 DNS를 쓰면 관리 주소가 해석되지 않을 수 있다.
+- 양쪽 모두 피어의 `AllowedIPs`는 서버 VPN 주소 하나(`/128`)로 유지한다. VPN 연결 후 관리 이름의 AAAA 응답이 그 주소와 일치하는지 확인한다. 앱 기동 후에는 인증서 경고 없이 접속되는지, VPN을 끄면 새로 연결할 수 없는지 시험한다.
+
+제거할 때는 기기의 DNS 설정을 먼저 되돌린 뒤 `sudo python3 -I server/vpn_dns.py remove`를 실행한다. 이 명령은 관리 항목과 리스너 설정을 제거하고 DNS 서비스를 재시작한다. 방화벽과 인증서 설정은 유지한다.
 
 ### 공개 업로드
 

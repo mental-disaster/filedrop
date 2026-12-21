@@ -14,6 +14,7 @@ table inet filedrop {
         iifname $wan meta nfproto ipv4 tcp dport 22 accept
         iifname $wan meta nfproto ipv4 udp dport 51820 accept
         iifname "wg0" tcp dport 22 reject with tcp reset
+        iifname "wg0" ip6 daddr $vpn meta l4proto { tcp, udp } th dport 53 accept comment "filedrop-vpn-dns"
         iifname "wg0" ip6 daddr $vpn tcp dport 8081 accept
     }
 
