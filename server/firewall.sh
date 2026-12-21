@@ -37,5 +37,37 @@ case "$1" in
     nft list table inet filedrop >/dev/null
     echo 'Firewall confirmed'
     ;;
-  *) echo 'Use trial or confirm' >&2; exit 2;;
+  download-on|download-off)
+    systemctl is-active --quiet filedrop-firewall
+    file=/etc/filedrop/firewall.nft
+    [[ -f $file && ! -L $file ]]
+    edge=$(id -u filedrop-edge)
+    [[ $edge != 0 && $(sed -n '3p' "$file") == "define edge = $edge" ]]
+    rule='insert rule inet filedrop restrict_edge ip daddr 127.0.0.1 tcp dport 8084 accept comment "filedrop-download"'
+    next=$(mktemp /etc/filedrop/firewall.XXXXXXXX)
+    trap 'rm -f -- "$next"' EXIT
+    {
+      head -n 3 "$file"
+      cat server/firewall.nft
+    } >"$next"
+    if ! cmp -s "$next" "$file" && ! { cat "$next"; echo "$rule"; } | cmp -s - "$file"; then
+      echo 'Existing firewall configuration differs. Check it before continuing.' >&2
+      exit 1
+    fi
+    if [[ $1 == download-on ]]; then
+      grep -Fxq 'DOWNLOAD_PROXY=cloudflare' /etc/filedrop/project.env
+      grep -q '^DOWNLOAD_ORIGIN=https://' /etc/filedrop/project.env
+      [[ -n $(/usr/local/sbin/filedrop-compose ps --status running -q download) ]]
+      curl --noproxy '*' --max-time 5 -fsS -o /dev/null http://127.0.0.1:8084/d/
+      echo "$rule" >>"$next"
+    fi
+    nft -c -f "$next"
+    nft -f "$next"
+    if ! mv -T -- "$next" "$file"; then
+      nft -f "$file"
+      exit 1
+    fi
+    echo "$1"
+    ;;
+  *) echo 'Use trial, confirm, download-on or download-off' >&2; exit 2;;
 esac

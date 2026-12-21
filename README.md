@@ -10,7 +10,7 @@ VPN 기기에서 일회성 업로드 코드를 발급하고 다른 기기의 브
 4. 공개 다운로드를 켰다면 완료 파일의 **링크 발급**을 눌러 기한과 횟수를 정한다. 주소는 발급 직후에만 복사할 수 있다. 링크를 가진 사람은 누구나 받을 수 있다. 수신자는 브라우저에서 링크를 열고 **다운로드**를 누른다.
 5. 코드 폐기는 새 업로드 생성을 막는다. 링크 폐기는 해당 링크의 전송도 중단한다. **긴급 차단**은 모든 코드와 링크를 폐기하고 진행 중인 업로드를 삭제하며 공개 다운로드를 중단한다. 완료 파일은 유지된다.
 
-공개 업로드의 TLS는 Cloudflare에서 종료된다. 공개 다운로드를 사용하면 별도 HTTPS 프록시도 파일 내용을 볼 수 있다. 서버는 파일을 평문으로 저장한다. 민감한 자료는 송신 기기에서 암호화하고 검증 전까지 원본을 보관한다. 진행 중인 업로드 URL은 이어 쓰기 권한이므로 공유하지 않는다.
+공개 업로드의 TLS는 Cloudflare에서 종료된다. 공개 다운로드를 사용하면 다운로드용 HTTPS 프록시도 파일 내용을 볼 수 있다. 서버는 파일을 평문으로 저장한다. 민감한 자료는 송신 기기에서 암호화하고 검증 전까지 원본을 보관한다. 진행 중인 업로드 URL은 이어 쓰기 권한이므로 공유하지 않는다.
 
 송수신 IP, 기기, 파일 정보, 이벤트 이력은 기본 90일 보관한다. 업로드 거부, 관리 거부, 이상 이벤트, 공개 다운로드 부분 전송은 종류별로 최근 `EVENT_CAP`건(기본 10만 건)까지 유지한다.
 
@@ -119,7 +119,7 @@ sudo python3 -I server/vpn_dns.py install
 
 ### 공개 업로드
 
-Cloudflare에서 원격 관리 터널을 만들고 같은 호스트의 경로를 다음 순서로 설정한다. 터널에는 공개 업로드 호스트명만 연결한다.
+Cloudflare에서 원격 관리 터널을 만들고 업로드 호스트의 경로를 다음 순서로 설정한다.
 
 | 우선순위 | 경로 | 원본 서비스 |
 | --- | --- | --- |
@@ -141,12 +141,24 @@ sudo bash server/cloudflare.sh start
 
 기본 설정에서는 `DOWNLOAD_ORIGIN`이 비어 있다. 이때 app은 다운로드 전용 내부 포트를 열지 않고 링크 발급을 거부한다. 서버에서 app, tusd, 업로드 페이지 세 개만 실행한다.
 
-[Cloudflare 공개 Tunnel 안내](https://developers.cloudflare.com/tunnel/concepts/routing/)와 [서비스 약관](https://www.cloudflare.com/service-specific-terms-application-services/)에 따르면 Free·Pro·Business의 공개 호스트로 대용량 파일과 동영상을 제공하려면 지정된 유료 서비스가 필요하다. 기본 업로드 터널에 다운로드 경로를 추가하지 않는다. 이 프로젝트는 R2 계정이나 외부 저장소를 만들지 않는다.
+관리와 업로드에 쓰지 않는 전용 이름을 고른다. `/etc/filedrop/project.env`의 `DOWNLOAD_ORIGIN`을 `https://download.example.org` 형태로 지정한다. 경로, 끝 슬래시, 따옴표는 넣지 않는다. 아래 두 방식 중 한 가지를 골라 `DOWNLOAD_PROXY`를 설정한다. 각 방식은 지정한 IP 헤더 하나만 사용한다. 유효한 접속자 IP가 없으면 파일 전송을 거부한다.
 
-1. 대용량 파일 전송이 허용되고 비용을 확인한 별도 HTTPS 호스트를 준비한다. 관리·업로드 주소와 구분한다. 이 저장소는 공개용 DNS, 인증서, 프록시, 외부 방화벽을 설정하지 않는다.
-2. 신뢰하는 로컬 프록시에서 해당 호스트의 `/d/`와 그 하위 경로만 `http://127.0.0.1:8084`로 전달한다. 클라이언트가 보낸 `X-Real-IP`를 지우고 검증한 실제 접속 IP 한 개로 덮어쓴다. IP가 빠지거나 잘못되면 파일 요청이 거부된다. `Origin`, `Cookie`, `Set-Cookie`, `Range`, `If-Range`와 응답 상태를 유지한다. 캐시, 응답 버퍼링, 본문 및 쿠키 로깅은 끈다. 프록시가 연결 종료를 즉시 전달하게 한다.
-3. 서버의 `/etc/filedrop/project.env`에 `DOWNLOAD_ORIGIN=https://download.example.org`처럼 따옴표, 경로, 끝 슬래시 없이 한 줄로 설정한다. 기존 서버는 `fd-shares` 내부 규칙과 UID 12005를 확인한다. `sudo bash server/start.sh`를 실행하면 `filedrop-compose`가 `download` 프로필을 선택한다. 다운로드 컨테이너에는 파일이나 DB가 마운트되지 않는다. app이 링크를 검증하고 지정한 파일의 허용된 구간만 보낸다.
-4. 작은 파일로 만료, 1회 완료 후 재사용 거부, 링크 폐기, 이력의 수신 IP를 확인한다. 전체 공개 접속을 중단할 때는 업로드 터널(`sudo systemctl stop cloudflared`)과 별도 다운로드 프록시를 모두 닫는다. 다운로드 기능을 끄려면 유효한 링크를 폐기하고 `DOWNLOAD_ORIGIN=`으로 비운 뒤 시작 스크립트를 다시 실행한다.
+#### Cloudflare Tunnel로 작은 일반 파일 공유
+
+[공개 터널 안내](https://developers.cloudflare.com/cloudflare-one/faq/cloudflare-tunnels-faq/)와 [약관](https://www.cloudflare.com/service-specific-terms-application-services/)에 따르면 Free·Pro·Business에서 동영상과 대용량 파일 제공에는 지정 유료 서비스가 필요하다. [캐시 한도](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/)로 다운로드 허용 크기를 판단할 수 없다. 파일 종류와 크기는 링크를 발급하는 사람이 확인한다. 동영상과 대용량 파일은 VPN에서 직접 받거나 해당 전송이 허용된 별도 서비스를 사용한다.
+
+1. `DOWNLOAD_PROXY=cloudflare`로 설정하고 `/opt/filedrop`에서 `sudo bash server/start.sh`를 실행한다. `download`가 정상 상태인지 확인한다.
+2. `sudo bash server/firewall.sh download-on`을 실행한다. 터널 전용 계정의 로컬 TCP 8084 연결을 허용한다. 서버에 공인 포트를 열지 않는다. 기존 방화벽 파일의 규칙이 저장소와 다르면 중단한다.
+3. 같은 터널에 다운로드 전용 호스트와 경로 `^/d/.*`를 추가한다. 서비스는 `http://127.0.0.1:8084`로 지정한다. HTTPS를 사용하고 이 호스트의 캐시를 우회한다. [Cloudflare가 설정하는 `CF-Connecting-IP`](https://developers.cloudflare.com/fundamentals/reference/http-headers/)를 유지한다. 방문자 IP를 지우거나 바꾸는 규칙을 적용하지 않는다.
+4. 다운로드 경로를 끌 때는 해당 호스트의 경로를 제거하고 `sudo bash server/firewall.sh download-off`로 허용 규칙을 제거한다. `sudo systemctl stop cloudflared`는 이 터널의 업로드와 다운로드를 함께 중단한다.
+
+#### 별도 HTTPS 프록시 사용
+
+`DOWNLOAD_PROXY=direct`가 기본값이다. 신뢰하는 로컬 프록시에서 클라이언트가 보낸 `X-Real-IP`를 검증한 실제 접속 IP 한 개로 덮어쓴다. `/d/`와 그 하위 경로만 `http://127.0.0.1:8084`로 전달한다. `Origin`, `Cookie`, `Set-Cookie`, `Range`, `If-Range`와 응답 상태를 유지한다. 캐시, 응답 버퍼링, 본문 및 쿠키 로깅은 끄고 연결 종료를 즉시 전달한다. `sudo bash server/start.sh`로 기동한다. 터널 계정에 8084 권한을 주지 않는다. 이 프록시는 업로드 터널과 별도로 중단한다.
+
+#### 확인 및 종료
+
+작은 시험 파일로 실제 수신 IP, 부분 요청, 1회 완료 후 재사용 거부, 링크 폐기와 만료를 확인한다. 다운로드 기능을 비활성화하려면 링크를 폐기하고 외부 경로를 닫은 뒤 `DOWNLOAD_ORIGIN=`으로 비워 시작 스크립트를 다시 실행한다. 다운로드 컨테이너는 파일이나 DB를 마운트하지 않는다. app이 링크를 검증하고 지정한 파일의 허용된 구간만 보낸다.
 
 기본값은 30분(`LINK_TTL=1800`), 1회(`LINK_USES=1`)이며 발급 시 최대 24시간, 10회(`MAX_LINK_USES=10`)까지 지정할 수 있다. 파일 보관 기한이 더 짧으면 그때까지다. 주소의 `#` 뒤에 있는 무작위 값은 서버 DB에 해시만 저장된다. 미리보기나 `HEAD` 요청은 횟수를 쓰지 않는다.
 
