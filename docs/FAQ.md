@@ -35,7 +35,7 @@ Windows에서 관리 호스트 한 개에만 VPN용 이름 확인 규칙을 설�
 
 [ACM의 ACME 방식](https://docs.aws.amazon.com/acm/latest/userguide/acm-acme-issuance.html)을 선택한 경우 AWS Certificate Manager가 발급하고 Certbot이 ACME 클라이언트로 요청과 갱신을 맡는다. Certbot을 쓴다는 사실만으로 발급 기관을 알 수 없다.
 
-도메인 검증에 쓰는 긴 DNS 레코드와 브라우저에서 여는 관리 호스트는 역할이 다르다. [배포 훅](../README.md#certbot-배포-훅)은 발급한 인증서를 앱에 반영한다. 타이머가 활성 상태인 것, 같은 인증서를 재적용할 수 있는 것, 다음 갱신 때 실제 인증서가 바뀌는 것은 각각 따로 확인한다.
+도메인 검증에 쓰는 긴 DNS 레코드와 브라우저에서 여는 관리 호스트는 역할이 다르다. [배포 훅](../README.agent.md#certbot-배포-훅)은 발급한 인증서를 앱에 반영한다. 타이머가 활성 상태인 것, 같은 인증서를 재적용할 수 있는 것, 다음 갱신 때 실제 인증서가 바뀌는 것은 각각 따로 확인한다.
 
 ## 파일 전송
 
