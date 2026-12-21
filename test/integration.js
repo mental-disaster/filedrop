@@ -138,7 +138,7 @@ test('real tusd, restart, resume, checksum, range, isolation and lockdown', { ti
     const location = response.headers.get('location')
     const cookie = response.headers.get('set-cookie').split(';')[0]
     const read = (headers = {}, method = 'GET') => outside(location, {
-      method, headers: { cookie, 'x-real-ip': '203.0.113.44', ...headers }
+      method, headers: { cookie, 'cf-connecting-ip': '203.0.113.44', 'x-real-ip': '192.0.2.1', ...headers }
     })
     return { id, read, location }
   }

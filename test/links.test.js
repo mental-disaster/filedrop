@@ -128,13 +128,23 @@ test('file deletion, emergency lockdown and explicit revocation close outstandin
   }
 })
 
-test('gateway exposes only a valid grant and reports completed downstream ranges without leaking the token', async t => {
+test('unknown download proxy is rejected at startup', () => {
+  assert.throws(() => gateway({ proxy: 'other' }), /DOWNLOAD_PROXY/)
+})
+
+test('direct downloads use only X-Real-IP', t =>
+  verifyGateway(t, undefined, 'x-real-ip', '192.0.2.41', 'cf-connecting-ip'))
+
+test('tunnel downloads use only CF-Connecting-IP', t =>
+  verifyGateway(t, 'cloudflare', 'cf-connecting-ip', '2001:db8::41', 'x-real-ip'))
+
+async function verifyGateway(t, proxy, header, ip, ignored) {
   const { storage, links, issue, store } = fixture(t)
   const host = '127.0.0.1'
   const backend = transfers(storage)
   backend.listen(0, host)
   await once(backend, 'listening')
-  const server = gateway({ origin, host, port: backend.address().port })
+  const server = gateway({ origin, host, port: backend.address().port, proxy })
   server.listen(0, host)
   await once(server, 'listening')
   t.after(async () => {
@@ -161,12 +171,13 @@ test('gateway exposes only a valid grant and reports completed downstream ranges
   const cookie = redirect.headers.get('set-cookie')
   assert.match(cookie, /HttpOnly; Secure; SameSite=Strict/)
   assert.equal((await fetchPath(path)).status, 404)
-  for (const ip of ['', 'invalid', '192.0.2.5, 192.0.2.6']) {
-    const headers = { cookie: cookie.split(';')[0], 'x-real-ip': ip }
+  for (const value of [null, '', 'invalid', '192.0.2.5, 192.0.2.6']) {
+    const headers = { cookie: cookie.split(';')[0], [ignored]: '192.0.2.99' }
+    if (value !== null) headers[header] = value
     assert.equal((await fetchPath(path, { headers })).status, 503)
   }
   const read = async (method, range, expected, ifRange) => {
-    const headers = { cookie: cookie.split(';')[0], 'x-real-ip': '192.0.2.41', 'x-link': 'forged' }
+    const headers = { cookie: cookie.split(';')[0], [header]: ip, [ignored]: '192.0.2.99', 'x-link': 'forged' }
     if (range) headers.range = range
     if (ifRange) headers['if-range'] = ifRange
     const response = await fetchPath(path, { method, headers })
@@ -190,6 +201,6 @@ test('gateway exposes only a valid grant and reports completed downstream ranges
   assert.equal(await read('GET', 'bytes=5-', 200, '"old"'), '0123456789')
   await read('GET', null, 404)
   const rows = store.sql('SELECT * FROM events').all()
-  assert.equal(rows.filter(e => e.type === 'public_download' && e.ip === '192.0.2.41').length, 2)
+  assert.equal(rows.filter(e => e.type === 'public_download' && e.ip === ip).length, 2)
   assert.ok(!JSON.stringify(rows).includes(token))
-})
+}

@@ -131,6 +131,7 @@ services:
     environment:
       NODE_OPTIONS: --max-old-space-size=48
       DOWNLOAD_ORIGIN: "${DOWNLOAD_ORIGIN:-}"
+      DOWNLOAD_PROXY: "${DOWNLOAD_PROXY:-direct}"
     command: ["node", "download/server.js"]
     ports:
       - "127.0.0.1:8084:8084"

@@ -48,7 +48,9 @@ function call(host, port, path, method, headers, signal) {
   })
 }
 
-export function gateway({ origin, host, port = 8085 }) {
+export function gateway({ origin, host, port = 8085, proxy = 'direct' }) {
+  if (!['direct', 'cloudflare'].includes(proxy)) throw Error('Invalid DOWNLOAD_PROXY')
+  const ipHeader = proxy === 'cloudflare' ? 'cf-connecting-ip' : 'x-real-ip'
   async function serve(req, res) {
     const { method, url, headers } = req
     res.setHeader('cache-control', 'private, no-store, no-transform')
@@ -64,7 +66,8 @@ export function gateway({ origin, host, port = 8085 }) {
     const token = /(?:^|;\s*)__Secure-filedrop=([A-Za-z0-9_-]{43})(?:;|$)/.exec(headers.cookie || '')?.[1]
     if (!token || url !== pathFor(token)) return error(res, 404)
     const forwarded = { 'x-link': token }
-    for (const name of ['range', 'if-range', 'x-real-ip', 'user-agent']) {
+    if (headers[ipHeader]) forwarded['x-real-ip'] = headers[ipHeader]
+    for (const name of ['range', 'if-range', 'user-agent']) {
       if (headers[name]) forwarded[name] = headers[name]
     }
     const controller = new AbortController()
