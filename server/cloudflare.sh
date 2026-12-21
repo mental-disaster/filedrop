@@ -4,7 +4,7 @@ set -euo pipefail
 cd /opt/filedrop
 systemctl is-active --quiet filedrop-firewall
 id filedrop-edge >/dev/null
-version=2026.12.0
+version=2026.12.2
 case "$1" in
   install)
     apt-get update -qq
